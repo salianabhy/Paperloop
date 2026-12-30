@@ -3,7 +3,7 @@
   if (!match) return
   const arxivId = match[1]
   // Change this to your deployed domain when hosting publicly
-  const appBase = 'http://127.0.0.1:8001'
+  const appBase = 'https://thepaperloop.vercel.app'
   const btn = document.createElement('a')
   btn.href = `${appBase}/?arxiv=${encodeURIComponent(arxivId)}`
   btn.target = '_blank'

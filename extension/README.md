@@ -7,4 +7,4 @@ Adds a floating **Explain in Paperloop ↗** button on every `arxiv.org/abs/*` a
 2. Click **Load unpacked** and select this `extension/` folder.
 3. Visit any arXiv paper (e.g. `https://arxiv.org/abs/1706.03762`) and click **Explain in Paperloop ↗**.
 
-For production, edit `appBase` in `content.js` to match your deployed domain.
+For production, edit `appBase` in `content.js` to match your deployed domain (currently `https://thepaperloop.vercel.app`).

@@ -55,6 +55,7 @@ import {
   standalone,
   retrieve,
   planFor,
+  PUBLIC_APP_URL,
 } from './data'
 import Playground, { projectFile, download } from './Playground'
 import { CuratedScene } from './diagrams/CuratedScenes'
@@ -214,8 +215,11 @@ function App() {
     [message, msg] = useState(''),
     [modal, show] = useState(''),
     [menu, open] = useState(false)
-  const [page, setPage] = useState(hash().get('tab') || (location.hash ? 'Discover' : 'Landing')),
-    [pid, setPid] = useState(hash().get('paper') || 'attention'),
+  const pathPaper = location.pathname.match(/^\/p\/([^/?#]+)/)?.[1]
+  const [page, setPage] = useState(
+      hash().get('tab') || (pathPaper ? 'Discover' : location.hash ? 'Discover' : 'Landing'),
+    ),
+    [pid, setPid] = useState(hash().get('paper') || pathPaper || 'attention'),
     [topic, choose] = useState('For you')
   const [level, changeLevel] = useState(
       [1, 2].includes(+hash().get('level')) ? +hash().get('level') : 0,
@@ -892,11 +896,9 @@ function Share() {
   const { show, p, notify } = useApp(),
     [copied, set] = useState(false),
     [recording, setRecording] = useState(null)
-  const target = standalone
-    ? 'https://arxiv.org/abs/' + p.arxiv
-    : p.private
-      ? location.href.split('#')[0] + link(p)
-      : `${location.origin}/p/${p.id}`
+  const target = p.private
+    ? `${PUBLIC_APP_URL}/${link(p)}`
+    : `${PUBLIC_APP_URL}/p/${p.id}`
   function exportDeck() {
     const md = [
       `# ${p.title}`,
@@ -934,11 +936,11 @@ function Share() {
       <p>{p.title}</p>
       <input className="field" readOnly value={target} onFocus={(e) => e.target.select()} />
       <p>
-        {standalone
-          ? 'This link opens the public paper.'
-          : p.private
-            ? 'Private link accessible only in your session.'
-            : 'Shows this rich preview card on X, LinkedIn, Discord, and WhatsApp.'}
+        {p.private
+          ? 'Private link accessible only in your session.'
+          : standalone
+            ? 'Opens this interactive explainer directly on Paperloop.'
+            : 'Opens this interactive explainer on Paperloop with a rich social preview card.'}
       </p>
       <div className="row wrap">
         <button

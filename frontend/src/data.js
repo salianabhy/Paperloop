@@ -10,6 +10,7 @@ export const url = (p, page = 1) =>
     ? (p.localURL || '/api/pdf/' + p.id) + '#page=' + page
     : 'https://arxiv.org/pdf/' + p.arxiv + '#page=' + page
 export const toggle = (list, x) => (list.includes(x) ? list.filter((k) => k !== x) : [x, ...list])
+export const PUBLIC_APP_URL = 'https://thepaperloop.vercel.app'
 export const standalone =
   import.meta.env?.VITE_STANDALONE === '1' ||
   location.protocol === 'file:' ||
