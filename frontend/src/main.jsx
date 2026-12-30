@@ -533,6 +533,8 @@ function App() {
               }}
               onAsk={(paper) => go('Research AI', paper)}
               onBuild={(paper) => go('Paper2Build', paper)}
+              onOpen={(paper) => go('Discover', paper)}
+              onNotify={notify}
               onImportArxiv={(aid) => {
                 setPrefillArxiv(aid)
                 show('upload')

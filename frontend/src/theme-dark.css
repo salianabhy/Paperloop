@@ -224,37 +224,73 @@ html[data-theme='dark'] dialog::backdrop {
   background: rgba(0, 0, 0, 0.68);
 }
 
-/* Scroll Feed Dark Mode */
-html[data-theme='dark'] .sx-card {
+/* Scroll Feed Dark Mode (Instagram Reels Web layout) */
+html[data-theme='dark'] .sx-reel-card {
   background: #161618;
   border-color: #2a2a2e;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45);
 }
-html[data-theme='dark'] .sx-brand,
-html[data-theme='dark'] .sx-meta h2 {
+html[data-theme='dark'] .sx-story-bars button {
+  background: #2f2f35;
+}
+html[data-theme='dark'] .sx-story-bars button.done {
+  background: rgba(255, 103, 25, 0.5);
+}
+html[data-theme='dark'] .sx-story-bars button.active {
+  background: #ff6719;
+}
+html[data-theme='dark'] .sx-avatar {
+  background: #161618;
+  border-color: #161618;
   color: #f5f5f5;
 }
-html[data-theme='dark'] .sx-pill,
-html[data-theme='dark'] .sx-tag,
-html[data-theme='dark'] .sx-slide-nav {
+html[data-theme='dark'] .sx-header-line,
+html[data-theme='dark'] .sx-caption h2,
+html[data-theme='dark'] .sx-reel-count,
+html[data-theme='dark'] .sx-trending-item b {
+  color: #f5f5f5;
+}
+html[data-theme='dark'] .sx-dot,
+html[data-theme='dark'] .sx-venue,
+html[data-theme='dark'] .sx-header-sub,
+html[data-theme='dark'] .sx-slide-label,
+html[data-theme='dark'] .sx-authors,
+html[data-theme='dark'] .sx-caption p,
+html[data-theme='dark'] .sx-more-btn,
+html[data-theme='dark'] .sx-rail small,
+html[data-theme='dark'] .sx-reel-count small,
+html[data-theme='dark'] .sx-trending-item small {
+  color: #a8a8b2;
+}
+html[data-theme='dark'] .sx-more-btn:hover {
+  color: #ffffff;
+}
+html[data-theme='dark'] .sx-open-btn {
   background: #1f1f22;
   border-color: #36363c;
-  color: #d4d4dc;
-}
-html[data-theme='dark'] .sx-tag.accent {
-  background: rgba(255, 103, 25, 0.14);
-  border-color: rgba(255, 103, 25, 0.4);
-  color: #ff7a33;
-}
-html[data-theme='dark'] .sx-slide-nav button {
-  background: #26262a;
-  border-color: #36363c;
   color: #f5f5f5;
+}
+html[data-theme='dark'] .sx-open-btn:hover {
+  border-color: #ff6719;
+  color: #ff7a33;
+  background: rgba(255, 103, 25, 0.14);
+}
+html[data-theme='dark'] .sx-dots button {
+  background: #3a3a42;
+}
+html[data-theme='dark'] .sx-dots button.active {
+  background: #ff6719;
 }
 html[data-theme='dark'] .sx-rail button span,
-html[data-theme='dark'] .sx-rail a span {
-  background: #1f1f22;
-  border-color: #36363c;
+html[data-theme='dark'] .sx-rail a span,
+html[data-theme='dark'] .sx-reel-nav button {
+  background: #161618;
+  border-color: #2f2f35;
   color: #f5f5f5;
+}
+html[data-theme='dark'] .sx-rail button:hover span,
+html[data-theme='dark'] .sx-rail a:hover span {
+  border-color: #4a4a52;
 }
 html[data-theme='dark'] .sx-rail button.active span {
   background: rgba(255, 103, 25, 0.16);
@@ -266,10 +302,24 @@ html[data-theme='dark'] .sx-rail .sx-read {
   border-color: #ff6719;
   color: #ffffff;
 }
-html[data-theme='dark'] .sx-rail small,
-html[data-theme='dark'] .sx-authors,
-html[data-theme='dark'] .sx-meta p {
+html[data-theme='dark'] .sx-trending-item {
+  background: #1f1f22;
+  border-color: #2f2f35;
+}
+html[data-theme='dark'] .sx-mobile-actions {
+  border-top-color: #2a2a2e;
+}
+html[data-theme='dark'] .sx-mobile-actions button,
+html[data-theme='dark'] .sx-mobile-actions a {
   color: #a8a8b2;
+}
+html[data-theme='dark'] .sx-mobile-actions button.active {
+  background: rgba(255, 103, 25, 0.16);
+  color: #ff7a33;
+}
+html[data-theme='dark'] .sx-mobile-actions .sx-mobile-read {
+  background: #ff6719;
+  color: #ffffff;
 }
 
 /* Audio settings popover Dark Mode */

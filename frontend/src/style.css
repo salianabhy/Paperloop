@@ -1845,11 +1845,12 @@ textarea.field {
   }
   header .search {
     justify-content: center;
-    width: 36px;
-    height: 36px;
-    border: none;
-    background: none;
-    color: white;
+    width: 38px;
+    height: 38px;
+    border: 1px solid #d4d4d4;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #141414;
     padding: 0;
   }
   header .search svg {
