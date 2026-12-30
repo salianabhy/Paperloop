@@ -1,0 +1,873 @@
+"""Paperloop campus prototype. Run with python -m uvicorn server.app:app."""
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import sqlite3
+import time
+from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
+
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from .study import extract_pdf, generate, llm_enabled, tts_enabled
+from .catalog import cached
+
+ROOT = Path(__file__).resolve().parent
+DB = Path(os.getenv("PAPERLOOP_DB", ROOT / "paperloop.db"))
+PAPERS = {
+    p["id"]: p for p in json.loads((ROOT / "data/papers.json").read_text("utf-8"))
+}
+GROUPS = ["AI & ML", "Computer Vision", "Robotics", "NLP", "Generative AI"]
+LIMIT = 12 * 1024 * 1024
+app = FastAPI(title="Paperloop", version="1.0.0")
+
+
+def connect():
+    db = sqlite3.connect(DB, timeout=10, check_same_thread=False)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
+    return db
+
+
+def setup():
+    with connect() as db:
+        db.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS users (
+          id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE, password TEXT,
+          state TEXT DEFAULT '{"saved":[],"projects":{},"groups":[],"history":[]}', version INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS sessions (
+          token TEXT PRIMARY KEY, uid INTEGER REFERENCES users(id), expires INTEGER);
+        CREATE TABLE IF NOT EXISTS uploads (
+          id TEXT PRIMARY KEY, uid INTEGER REFERENCES users(id), data TEXT, pdf BLOB);
+        CREATE TABLE IF NOT EXISTS figures (
+          pid TEXT, id TEXT, uid INTEGER REFERENCES users(id), mime TEXT, data BLOB,
+          PRIMARY KEY (pid, id));
+        CREATE TABLE IF NOT EXISTS posts (
+          id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users(id), paper TEXT,
+          topic TEXT, body TEXT, link TEXT, project TEXT, challenge TEXT, created INTEGER);
+        CREATE TABLE IF NOT EXISTS trending_cache (
+          id INTEGER PRIMARY KEY CHECK (id = 1), updated REAL, items TEXT);
+        """)
+    db.close()
+
+
+setup()
+
+
+@app.middleware("http")
+async def protect(request: Request, call_next):
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        origin = request.headers.get("origin")
+        if origin and urlsplit(origin).netloc != request.headers.get("host"):
+            return JSONResponse(
+                {"detail": "Cross-origin write blocked."}, status_code=403
+            )
+        if int(request.headers.get("content-length", "0")) > LIMIT + 65536:
+            return JSONResponse(
+                {"detail": "The upload limit is 12 MB."}, status_code=413
+            )
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    if request.url.path.startswith("/api"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+# Function-scoped dependencies finish the transaction before the response reaches
+# the browser. A follow-up read must see the document and user state together.
+def database():
+    """Use the same connection for session, library and file operations."""
+
+    db = connect()
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def login(db, response, uid, old=""):
+    key = secrets.token_urlsafe(36)
+    now = int(time.time())
+    db.execute("DELETE FROM sessions WHERE token=? OR expires<?", (digest(old), now))
+    db.execute("INSERT INTO sessions VALUES (?,?,?)", (digest(key), uid, now + 2592000))
+    response.set_cookie(
+        "paperloop",
+        key,
+        httponly=True,
+        samesite="lax",
+        max_age=2592000,
+        secure=os.getenv("PAPERLOOP_HTTPS") == "1",
+    )
+
+
+def current(
+    request: Request, response: Response, db=Depends(database, scope="function")
+):
+    key = request.cookies.get("paperloop", "")
+    u = db.execute(
+        "SELECT users.* FROM users JOIN sessions ON uid=id WHERE token=? AND expires>?",
+        (digest(key), int(time.time())),
+    ).fetchone()
+    if not u:
+        if request.url.path != "/api/state" or request.method != "GET":
+            raise HTTPException(401, "Session expired. Refresh the page.")
+        uid = db.execute("INSERT INTO users(name) VALUES ('Guest student')").lastrowid
+        login(db, response, uid)
+        u = db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    return u
+
+
+def paper_for(pid, db, user):
+    if pid in PAPERS:
+        return PAPERS[pid]
+    row = db.execute(
+        "SELECT data FROM uploads WHERE uid=? AND id=?", (user["id"], pid)
+    ).fetchone()
+    if not row:
+        raise HTTPException(404, "Paper unavailable.")
+    return json.loads(row["data"])
+
+
+def discussion(db, uid):
+    rows = db.execute(
+        """SELECT p.id,p.paper,p.topic,p.body,p.project,p.link,p.challenge,p.created,
+                      u.name, p.uid=? AS mine FROM posts p JOIN users u ON u.id=p.uid
+                      ORDER BY p.id DESC LIMIT 250""",
+        (uid,),
+    )
+    return [dict(r) for r in rows]
+
+
+@app.get("/api/state")
+def state(user=Depends(current), db=Depends(database, scope="function")):
+    files = db.execute(
+        "SELECT data FROM uploads WHERE uid=? ORDER BY rowid DESC", (user["id"],)
+    )
+    return dict(
+        profile={"name": user["name"], "email": user["email"]},
+        version=user["version"],
+        data=json.loads(user["state"]),
+        files=[json.loads(f["data"]) for f in files],
+        posts=discussion(db, user["id"]),
+        live=llm_enabled(),
+        workspace=os.getenv("PAPERLOOP_WORKSPACE", "MIT Bengaluru"),
+    )
+
+
+class Login(BaseModel):
+    mode: Literal["login", "register"]
+    email: str = Field(min_length=4, max_length=200)
+    password: str = Field(min_length=8, max_length=128)
+    name: str = Field(default="", max_length=44)
+
+
+def password_hash(password, salt):
+    return hashlib.scrypt(
+        password.encode(), salt=salt.encode(), n=16384, r=8, p=1
+    ).hex()
+
+
+@app.post("/api/auth")
+def auth(
+    body: Login,
+    request: Request,
+    response: Response,
+    user=Depends(current),
+    db=Depends(database, scope="function"),
+):
+    email = body.email.casefold().strip()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(422, "Enter a valid email address.")
+    if body.mode == "register":
+        if not body.name.strip() or user["email"]:
+            raise HTTPException(422, "Enter a name using a guest profile.")
+        salt = secrets.token_hex(16)
+        try:
+            uid = user["id"]
+            db.execute(
+                "UPDATE users SET name=?, email=?, password=? WHERE id=?",
+                (
+                    body.name.strip(),
+                    email,
+                    salt + "." + password_hash(body.password, salt),
+                    uid,
+                ),
+            )
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "That email is registered. Try signing in.")
+    else:
+        row = db.execute(
+            "SELECT id,password FROM users WHERE email=?", (email,)
+        ).fetchone()
+        salt, expected = row["password"].split(".") if row else ("none", "")
+        if not secrets.compare_digest(password_hash(body.password, salt), expected):
+            raise HTTPException(401, "Check your email and password.")
+        uid = row["id"]
+    login(db, response, uid, request.cookies.get("paperloop", ""))
+    return {"ok": True}
+
+
+@app.post("/api/logout")
+def logout(
+    request: Request, response: Response, db=Depends(database, scope="function")
+):
+    db.execute(
+        "DELETE FROM sessions WHERE token=?",
+        (digest(request.cookies.get("paperloop", "")),),
+    )
+    response.delete_cookie("paperloop")
+    return {"ok": True}
+
+
+@app.delete("/api/account")
+def delete_account(
+    request: Request,
+    response: Response,
+    user=Depends(current),
+    db=Depends(database, scope="function"),
+):
+    """GDPR-style full account, session, PDF, figure, and post deletion."""
+    uid = user["id"]
+    db.execute("DELETE FROM figures WHERE uid=?", (uid,))
+    db.execute("DELETE FROM uploads WHERE uid=?", (uid,))
+    db.execute("DELETE FROM posts WHERE uid=?", (uid,))
+    db.execute("DELETE FROM sessions WHERE uid=?", (uid,))
+    db.execute("DELETE FROM users WHERE id=?", (uid,))
+    response.delete_cookie("paperloop")
+    return {"ok": True}
+
+
+_TRENDING_CACHE: dict[str, object] = {"ts": 0.0, "items": []}
+_TRENDING_FALLBACK = [
+    {
+        "arxiv": "2501.12948",
+        "title": "DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via RL",
+        "summary": "Trains reasoning models directly via reinforcement learning with verifiable answers.",
+        "by": "DeepSeek-AI",
+        "date": "2025-01-22",
+        "category": "cs.CL",
+    },
+    {
+        "arxiv": "1706.03762",
+        "title": "Attention Is All You Need",
+        "summary": "Introduced the Transformer architecture powered by parallel self-attention.",
+        "by": "Ashish Vaswani et al.",
+        "date": "2017-06-12",
+        "category": "cs.CL",
+    },
+    {
+        "arxiv": "2003.08934",
+        "title": "NeRF: Representing Scenes as Neural Radiance Fields",
+        "summary": "Synthesizes novel 3D viewpoints from sparse 2D images via differentiable ray marching.",
+        "by": "Ben Mildenhall et al.",
+        "date": "2020-03-19",
+        "category": "cs.CV",
+    },
+    {
+        "arxiv": "2006.11239",
+        "title": "Denoising Diffusion Probabilistic Models",
+        "summary": "Generates crisp images by iteratively reversing a Gaussian noise schedule.",
+        "by": "Jonathan Ho et al.",
+        "date": "2020-06-19",
+        "category": "cs.LG",
+    },
+]
+
+
+def _refresh_trending():
+    import xml.etree.ElementTree as ET
+    import httpx
+
+    try:
+        res = httpx.get(
+            "https://export.arxiv.org/api/query?search_query=cat:cs.LG+OR+cat:cs.CL+OR+cat:cs.CV+OR+cat:cs.RO&sortBy=submittedDate&sortOrder=descending&max_results=8",
+            timeout=10,
+            follow_redirects=True,
+        )
+        res.raise_for_status()
+        root = ET.fromstring(res.text)
+        ns = {"a": "http://www.w3.org/2005/Atom"}
+        items = []
+        for entry in root.findall("a:entry", ns):
+            eid = (entry.findtext("a:id", "", ns) or "").strip()
+            m = re.search(r"([0-9]{4}\.[0-9]{4,5})", eid)
+            if not m:
+                continue
+            title = re.sub(r"\s+", " ", entry.findtext("a:title", "", ns) or "").strip()
+            summary = re.sub(r"\s+", " ", entry.findtext("a:summary", "", ns) or "").strip()
+            authors = [
+                a.findtext("a:name", "", ns).strip()
+                for a in entry.findall("a:author", ns)
+            ]
+            pub = (entry.findtext("a:published", "", ns) or "")[:10]
+            cat_el = entry.find("a:category", ns)
+            cat = cat_el.attrib.get("term", "cs.AI") if cat_el is not None else "cs.AI"
+            items.append(
+                {
+                    "arxiv": m.group(1),
+                    "title": title[:160],
+                    "summary": summary[:240],
+                    "by": ", ".join(authors[:2]) + (f" +{len(authors)-2}" if len(authors) > 2 else ""),
+                    "date": pub,
+                    "category": cat,
+                }
+            )
+        if items:
+            now = time.time()
+            _TRENDING_CACHE["ts"] = now
+            _TRENDING_CACHE["items"] = items
+            with connect() as db:
+                db.execute(
+                    "INSERT OR REPLACE INTO trending_cache (id, updated, items) VALUES (1, ?, ?)",
+                    (now, json.dumps(items)),
+                )
+            return items, False
+    except Exception:
+        pass
+    # Load cached SQLite items or curated fallback so Trending is never empty
+    with connect() as db:
+        row = db.execute("SELECT updated, items FROM trending_cache WHERE id=1").fetchone()
+        if row:
+            items = json.loads(row["items"])
+            _TRENDING_CACHE["ts"] = float(row["updated"])
+            _TRENDING_CACHE["items"] = items
+            return items, True
+    return _TRENDING_FALLBACK, True
+
+
+def _start_daily_trending_sync():
+    import threading
+
+    def _loop():
+        while True:
+            _refresh_trending()
+            time.sleep(21600)  # refresh every 6 hours
+
+    threading.Thread(target=_loop, daemon=True, name="paperloop-trending").start()
+
+
+if os.getenv("PAPERLOOP_DISABLE_SYNC") != "1":
+    _start_daily_trending_sync()
+
+
+@app.get("/api/trending")
+def trending():
+    """Return hot daily arXiv CS papers (SQLite + 30-min cache + curated fallback)."""
+    now = time.time()
+    if _TRENDING_CACHE["items"] and now - float(_TRENDING_CACHE["ts"]) < 1800:
+        return {"items": _TRENDING_CACHE["items"], "cached": True}
+    items, cached_flag = _refresh_trending()
+    return {"items": items, "cached": cached_flag}
+
+
+@app.get("/api/og/{pid}.png")
+def og_card_png(pid: str):
+    """Render a crisp 1200x630 PNG social preview card for X/LinkedIn/WhatsApp."""
+    import html as html_lib
+
+    p = PAPERS.get(pid)
+    if not p:
+        raise HTTPException(404, "Paper unavailable.")
+    title = html_lib.escape(p["short"] if len(p["title"]) > 58 else p["title"])
+    subtitle = html_lib.escape(p["title"][:84])
+    by = html_lib.escape(f"{p['by']} · {p['venue']} {p['year']}")
+    flow = (p.get("slides") or [{}])[0].get("diagram", ["Input", "Method", "Result"])[:3]
+    boxes = []
+    for i, label in enumerate(flow):
+        bx = 120 + i * 330
+        esc = html_lib.escape(str(label)[:16])
+        boxes.append(
+            f'<rect x="{bx}" y="310" width="270" height="84" rx="14" fill="#{"0f172a" if i == 1 else "ffffff"}" stroke="#{"2563eb" if i == 1 else "cbd5e1"}" stroke-width="3"/>'
+            f'<text x="{bx + 135}" y="362" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="700" fill="#{"c0f878" if i == 1 else "0f172a"}">{esc}</text>'
+        )
+        if i < len(flow) - 1:
+            boxes.append(
+                f'<line x1="{bx + 272}" y1="352" x2="{bx + 328}" y2="352" stroke="#2563eb" stroke-width="4"/>'
+            )
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+      <rect width="1200" height="630" fill="#0d0f14"/>
+      <rect x="44" y="40" width="1112" height="550" rx="28" fill="#141720" stroke="#2b3040" stroke-width="2"/>
+      <text x="86" y="102" font-family="sans-serif" font-size="30" font-weight="800" fill="#c0f878">Paperloop</text>
+      <text x="242" y="101" font-family="sans-serif" font-size="22" font-weight="600" fill="#94a3b8">Interactive Diagram Explainer</text>
+      <rect x="86" y="138" width="1028" height="310" rx="20" fill="#f8fafc"/>
+      <text x="120" y="206" font-family="sans-serif" font-size="40" font-weight="800" fill="#0f172a">{title}</text>
+      <text x="120" y="248" font-family="sans-serif" font-size="22" fill="#475569">{subtitle}</text>
+      {''.join(boxes)}
+      <text x="86" y="514" font-family="sans-serif" font-size="24" font-weight="600" fill="#f8fafc">{by}</text>
+      <text x="86" y="550" font-family="sans-serif" font-size="19" fill="#94a3b8">Click diagrams · Narrated voice · Source citations · arXiv:{html_lib.escape(p['arxiv'])}</text>
+      <rect x="938" y="492" width="176" height="52" rx="26" fill="#c0f878"/>
+      <text x="1026" y="526" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="800" fill="#142009">Explore →</text>
+    </svg>"""
+    try:
+        import pymupdf
+
+        doc = pymupdf.open(stream=svg.encode("utf-8"), filetype="svg")
+        pix = doc[0].get_pixmap(alpha=False)
+        png = pix.tobytes("png")
+        doc.close()
+        return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+    except Exception:
+        return Response(svg, media_type="image/svg+xml")
+
+
+@app.get("/p/{pid}")
+def share_page(pid: str, request: Request):
+    """Dynamic Open Graph landing page for social previews (X, LinkedIn, WhatsApp)."""
+    import html as html_lib
+
+    p = PAPERS.get(pid)
+    if not p:
+        raise HTTPException(404, "Paper unavailable.")
+    title = html_lib.escape(f"{p['title']} — Paperloop Interactive Explainer")
+    desc = html_lib.escape(p["hook"])
+    origin = str(request.base_url).rstrip("/")
+    og_img = f"{origin}/api/og/{pid}.png"
+    target = f"/#paper={pid}&tab=Discover"
+    body = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>{title}</title>
+  <meta name="description" content="{desc}" />
+  <meta property="og:title" content="{title}" />
+  <meta property="og:description" content="{desc}" />
+  <meta property="og:type" content="article" />
+  <meta property="og:image" content="{og_img}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="{title}" />
+  <meta name="twitter:description" content="{desc}" />
+  <meta name="twitter:image" content="{og_img}" />
+  <meta http-equiv="refresh" content="0; url={target}" />
+</head>
+<body style="background:#101113;color:#f5f5f7;font-family:Inter,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center">
+  <div>
+    <h1>{html_lib.escape(p['short'])}</h1>
+    <p>{desc}</p>
+    <img src="/api/og/{pid}.png" alt="{title}" style="max-width:640px;width:100%;border-radius:16px;margin:20px 0"/>
+    <div><a href="{target}" style="color:#c0f878;font-weight:700">Open interactive explainer →</a></div>
+  </div>
+</body>
+</html>"""
+    return Response(body, media_type="text/html; charset=utf-8")
+
+
+class Snapshot(BaseModel):
+    version: int
+    saved: list[str]
+    projects: dict[str, dict]
+    groups: list[str]
+    history: list[str]
+
+
+@app.put("/api/state")
+def update(
+    body: Snapshot, user=Depends(current), db=Depends(database, scope="function")
+):
+    data = body.model_dump(exclude={"version"})
+    available = set(PAPERS) | {
+        r[0] for r in db.execute("SELECT id FROM uploads WHERE uid=?", (user["id"],))
+    }
+    if (
+        not set(body.saved + body.history) <= available
+        or not set(body.groups) <= set(GROUPS)
+        or len(json.dumps(data)) > 300000
+    ):
+        raise HTTPException(422, "Invalid library changes.")
+    for key, proj in body.projects.items():
+        plan = proj.get("plan")
+        if (
+            proj.get("paper") not in available
+            or proj.get("level") not in (0, 1, 2)
+            or key != f"{proj['paper']}-{proj['level']}"
+            or not isinstance(plan, dict)
+            or not all(
+                isinstance(plan.get(k), str)
+                for k in ("title", "dataset", "description")
+            )
+            or not all(
+                isinstance(plan.get(k), list)
+                and all(isinstance(s, str) for s in plan[k])
+                for k in ("steps", "stack")
+            )
+            or len(plan["steps"]) != 4
+            or not isinstance(proj.get("done"), list)
+            or not all(i in range(4) for i in proj["done"])
+        ):
+            raise HTTPException(422, "Invalid roadmap.")
+    updated = db.execute(
+        "UPDATE users SET state=?, version=version+1 WHERE id=? AND version=?",
+        (json.dumps(data), user["id"], body.version),
+    )
+    if not updated.rowcount:
+        raise HTTPException(
+            409, "Your library changed in another window. Refresh and try again."
+        )
+    return {"version": body.version + 1}
+
+
+class ArxivImport(BaseModel):
+    input: str = Field(min_length=4, max_length=240)
+
+
+def _extract_arxiv_id(raw: str) -> str:
+    s = raw.strip()
+    m = re.search(r"([0-9]{4}\.[0-9]{4,5}(?:v[0-9]+)?)", s)
+    if not m:
+        raise HTTPException(
+            422, "Enter a valid arXiv URL or ID (e.g. 2501.12948 or https://arxiv.org/abs/1706.03762)."
+        )
+    return m.group(1)
+
+
+@app.post("/api/import/arxiv")
+def import_arxiv(
+    body: ArxivImport,
+    user=Depends(current),
+    db=Depends(database, scope="function"),
+):
+    import xml.etree.ElementTree as ET
+    import httpx
+
+    _rate_limit(user["id"], "arxiv", limit=8, window=60.0)
+    aid = _extract_arxiv_id(body.input)
+    base_id = re.sub(r"v\d+$", "", aid)
+    meta_title = ""
+    meta_authors = ""
+    meta_year = ""
+    try:
+        meta_res = httpx.get(
+            f"https://export.arxiv.org/api/query?id_list={aid}",
+            timeout=15,
+            follow_redirects=True,
+        )
+        if meta_res.status_code == 200:
+            root = ET.fromstring(meta_res.text)
+            ns = {"a": "http://www.w3.org/2005/Atom"}
+            entry = root.find("a:entry", ns)
+            if entry is not None:
+                t_el = entry.find("a:title", ns)
+                if t_el is not None and t_el.text:
+                    meta_title = re.sub(r"\s+", " ", t_el.text).strip()[:160]
+                names = [
+                    a.find("a:name", ns).text.strip()
+                    for a in entry.findall("a:author", ns)
+                    if a.find("a:name", ns) is not None and a.find("a:name", ns).text
+                ]
+                if names:
+                    meta_authors = ", ".join(names[:3]) + (
+                        f" +{len(names) - 3} more" if len(names) > 3 else ""
+                    )
+                p_el = entry.find("a:published", ns)
+                if p_el is not None and p_el.text:
+                    meta_year = p_el.text[:4]
+        pdf_res = httpx.get(
+            f"https://arxiv.org/pdf/{aid}", timeout=45, follow_redirects=True
+        )
+        pdf_res.raise_for_status()
+        raw = pdf_res.content
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            502, "Could not fetch this paper from arXiv. Check the ID or try uploading the PDF."
+        ) from exc
+
+    if len(raw) > LIMIT:
+        raise HTTPException(413, "This arXiv PDF exceeds the 12 MB limit.")
+    paper, blobs = extract_pdf(raw, meta_title, with_blobs=True)
+    paper["arxiv"] = base_id
+    if meta_authors:
+        paper["by"] = meta_authors
+    if meta_year:
+        paper["year"] = meta_year
+    paper["venue"] = "arXiv"
+    db.execute(
+        "INSERT INTO uploads VALUES(?,?,?,?)",
+        (paper["id"], user["id"], json.dumps(paper), raw),
+    )
+    for fid, mime, blob in blobs:
+        db.execute(
+            "INSERT INTO figures VALUES(?,?,?,?,?)",
+            (paper["id"], fid, user["id"], mime, blob),
+        )
+    return paper
+
+
+@app.post("/api/upload")
+def upload(
+    file: UploadFile = File(...),
+    title: str = Form("", max_length=160),
+    user=Depends(current),
+    db=Depends(database, scope="function"),
+):
+    raw = file.file.read(LIMIT + 1)
+    if len(raw) > LIMIT:
+        raise HTTPException(413, "The upload limit is 12 MB.")
+    paper, blobs = extract_pdf(raw, title, with_blobs=True)
+    db.execute(
+        "INSERT INTO uploads VALUES(?,?,?,?)",
+        (paper["id"], user["id"], json.dumps(paper), raw),
+    )
+    for fid, mime, blob in blobs:
+        db.execute(
+            "INSERT INTO figures VALUES(?,?,?,?,?)",
+            (paper["id"], fid, user["id"], mime, blob),
+        )
+    return paper
+
+
+@app.get("/api/figure/{pid}/{fid}")
+def figure(
+    pid: str, fid: str, user=Depends(current), db=Depends(database, scope="function")
+):
+    row = db.execute(
+        "SELECT mime, data FROM figures WHERE uid=? AND pid=? AND id=?",
+        (user["id"], pid, fid),
+    ).fetchone()
+    if not row:
+        raise HTTPException(404, "Figure unavailable.")
+    return Response(row["data"], media_type=row["mime"])
+
+
+@app.get("/api/pdf/{pid}")
+def pdf(pid: str, user=Depends(current), db=Depends(database, scope="function")):
+    row = db.execute(
+        "SELECT pdf FROM uploads WHERE uid=? AND id=?", (user["id"], pid)
+    ).fetchone()
+    if not row:
+        raise HTTPException(404, "Paper unavailable.")
+    return Response(
+        row["pdf"],
+        media_type="application/pdf",
+        headers={"Content-Disposition": "inline; filename=paper.pdf"},
+    )
+
+
+@app.delete("/api/pdf/{pid}")
+def remove(pid: str, user=Depends(current), db=Depends(database, scope="function")):
+    if pid in PAPERS:
+        raise HTTPException(400, "Select a private upload.")
+    paper_for(pid, db, user)
+    data = json.loads(user["state"])
+    for k in ("saved", "history"):
+        data[k] = [v for v in data[k] if v != pid]
+    data["projects"] = {k: v for k, v in data["projects"].items() if v["paper"] != pid}
+    db.execute("DELETE FROM figures WHERE uid=? AND pid=?", (user["id"], pid))
+    db.execute("DELETE FROM uploads WHERE uid=? AND id=?", (user["id"], pid))
+    result = db.execute(
+        "UPDATE users SET state=?,version=version+1 WHERE id=? AND version=?",
+        (json.dumps(data), user["id"], user["version"]),
+    )
+    if not result.rowcount:
+        raise HTTPException(409, "Library changed during removal. Refresh and retry.")
+    return {"ok": True}
+
+
+class Message(BaseModel):
+    paper: str
+    topic: str
+    body: str = Field(min_length=1, max_length=1400)
+    link: str = Field(default="", max_length=500)
+    project: str = Field(default="", max_length=180)
+    challenge: str = Field(default="", max_length=16)
+
+
+@app.get("/api/posts")
+def posts(user=Depends(current), db=Depends(database, scope="function")):
+    return discussion(db, user["id"])
+
+
+@app.post("/api/posts")
+def publish(
+    body: Message, user=Depends(current), db=Depends(database, scope="function")
+):
+    if not user["email"]:
+        raise HTTPException(403, "Create an account before posting.")
+    if (
+        body.paper not in PAPERS
+        or body.topic not in GROUPS
+        or not body.body.strip()
+        or (
+            body.link
+            and not re.fullmatch(r"https://[A-Za-z0-9.-]+(?:[/?#]\S*)?", body.link)
+        )
+    ):
+        raise HTTPException(422, "Check your text, public paper, group and HTTPS link.")
+    db.execute(
+        "INSERT INTO posts(uid,paper,topic,body,link,project,challenge,created) VALUES (?,?,?,?,?,?,?,?)",
+        (
+            user["id"],
+            body.paper,
+            body.topic,
+            body.body.strip(),
+            body.link,
+            body.project,
+            body.challenge,
+            int(time.time()),
+        ),
+    )
+    return discussion(db, user["id"])
+
+
+@app.delete("/api/posts/{post_id}")
+def remove_post(
+    post_id: int, user=Depends(current), db=Depends(database, scope="function")
+):
+    if not db.execute(
+        "DELETE FROM posts WHERE uid=? AND id=?", (user["id"], post_id)
+    ).rowcount:
+        raise HTTPException(404, "Post unavailable.")
+    return discussion(db, user["id"])
+
+
+@app.get("/api/excerpts/{pid}")
+def source_notes(pid: str, user=Depends(current)):
+    if pid not in PAPERS:
+        raise HTTPException(404, "Paper unavailable.")
+    return cached(PAPERS[pid])
+
+
+class Prompt(BaseModel):
+    kind: Literal["ask", "summary", "plan", "explainer"]
+    question: str = Field(min_length=1, max_length=1200)
+    paper: str
+    indexes: list[int] = Field(max_length=12)
+
+
+_TTS_CACHE: dict[str, bytes] = {}
+_RATE_BUCKETS: dict[tuple[int, str], list[float]] = {}
+
+
+def _rate_limit(uid: int, bucket: str, limit: int = 24, window: float = 60.0):
+    now = time.time()
+    key = (uid, bucket)
+    hits = [t for t in _RATE_BUCKETS.get(key, []) if now - t < window]
+    if len(hits) >= limit:
+        raise HTTPException(429, "Too many requests. Wait a moment and retry.")
+    hits.append(now)
+    _RATE_BUCKETS[key] = hits
+
+
+@app.get("/api/tts/status")
+def tts_status():
+    return {"enabled": tts_enabled()}
+
+
+class SpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1400)
+
+
+@app.post("/api/tts")
+def tts_audio(body: SpeechRequest, user=Depends(current)):
+    if not tts_enabled():
+        raise HTTPException(
+            503, "HD voice requires PAPERLOOP_TTS_KEY or PAPERLOOP_API_KEY."
+        )
+    _rate_limit(user["id"], "tts", limit=30, window=60.0)
+    import httpx
+
+    api_key = os.getenv("PAPERLOOP_TTS_KEY") or os.environ["PAPERLOOP_API_KEY"]
+    voice_id = os.getenv("PAPERLOOP_TTS_VOICE", "nova")
+    model_id = os.getenv("PAPERLOOP_TTS_MODEL", "tts-1")
+    cache_key = hashlib.sha256(f"{model_id}:{voice_id}:{body.text}".encode()).hexdigest()
+    if cache_key in _TTS_CACHE:
+        return Response(_TTS_CACHE[cache_key], media_type="audio/mpeg")
+    base = os.getenv(
+        "PAPERLOOP_TTS_URL", os.getenv("PAPERLOOP_API_URL", "https://api.openai.com/v1")
+    ).rstrip("/")
+    try:
+        res = httpx.post(
+            base + "/audio/speech",
+            timeout=25,
+            headers={"Authorization": "Bearer " + api_key},
+            json={
+                "model": model_id,
+                "voice": voice_id,
+                "input": body.text[:1400],
+                "response_format": "mp3",
+            },
+        )
+        res.raise_for_status()
+        audio_bytes = res.content
+        if len(_TTS_CACHE) > 64:
+            _TTS_CACHE.clear()
+        _TTS_CACHE[cache_key] = audio_bytes
+        return Response(audio_bytes, media_type="audio/mpeg")
+    except Exception as exc:
+        raise HTTPException(
+            502, "HD voice unavailable. Falling back to browser speech."
+        ) from exc
+
+
+@app.post("/api/uploads/{pid}/explainer")
+def regenerate_explainer(
+    pid: str, user=Depends(current), db=Depends(database, scope="function")
+):
+    if not user["email"]:
+        raise HTTPException(403, "Sign in to upgrade diagrams with AI.")
+    if pid in PAPERS:
+        raise HTTPException(400, "Select a private upload.")
+    _rate_limit(user["id"], "explainer", limit=10, window=60.0)
+    paper = paper_for(pid, db, user)
+    indexes = list(range(min(9, len(paper["notes"]))))
+    out = generate(
+        paper,
+        "Create a clear visual explainer covering problem, method, quantitative results, and limitations.",
+        indexes,
+        "explainer",
+    )
+    # Keep extracted figure slides alongside AI-generated mechanism slides
+    fig_slides = [
+        s for s in paper.get("slides", []) if s.get("scene", {}).get("type") == "figure"
+    ][:2]
+    merged = [out["slides"][0], *fig_slides, *out["slides"][1:]]
+    updated = {**paper, "slides": merged, "seconds": len(merged) * 10, "aiEnhanced": True}
+    db.execute(
+        "UPDATE uploads SET data=? WHERE uid=? AND id=?",
+        (json.dumps(updated), user["id"], pid),
+    )
+    return updated
+
+
+@app.post("/api/generate")
+def ai(body: Prompt, user=Depends(current), db=Depends(database, scope="function")):
+    if not user["email"]:
+        raise HTTPException(403, "Sign in to use the connected model.")
+    _rate_limit(user["id"], "generate", limit=20, window=60.0)
+    p = paper_for(body.paper, db, user)
+    if body.paper in PAPERS:
+        p = {**p, "notes": p["notes"] + cached(p)}
+    return generate(p, body.question, body.indexes, body.kind)
+
+
+app.mount(
+    "/",
+    StaticFiles(directory=ROOT.parent / "frontend/dist", html=True, check_dir=False),
+    name="app",
+)

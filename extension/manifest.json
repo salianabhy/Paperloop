@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Open in Paperloop",
+  "version": "1.0.0",
+  "description": "Turn any arXiv paper into an interactive animated diagram explainer with Paperloop.",
+  "permissions": [],
+  "content_scripts": [
+    {
+      "matches": ["https://arxiv.org/abs/*", "https://arxiv.org/pdf/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

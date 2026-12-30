@@ -1,0 +1,1279 @@
+[
+  {
+    "id": "attention",
+    "arxiv": "1706.03762",
+    "title": "Attention Is All You Need",
+    "short": "Transformer",
+    "by": "Ashish Vaswani et al.",
+    "venue": "NeurIPS",
+    "year": 2017,
+    "topics": [
+      "AI & ML",
+      "NLP"
+    ],
+    "hook": "How the Transformer replaced recurrence with self-attention and changed the way machines understand language.",
+    "notes": [
+      {
+        "label": "Idea",
+        "ref": "Abstract",
+        "page": 1,
+        "text": "The Transformer learns relationships between words directly. During training, the encoder can process a whole sentence at once, even when related words are far apart."
+      },
+      {
+        "label": "Method",
+        "ref": "§3.1 · Encoder and decoder",
+        "page": 3,
+        "text": "The six encoder layers mix information using self-attention and feed-forward networks. The six decoder layers also attend to encoder outputs and mask future target words to prevent looking ahead."
+      },
+      {
+        "label": "Technical detail",
+        "ref": "§3.2 · Equation 1",
+        "page": 4,
+        "text": "Attention(Q,K,V) = softmax(QKᵀ/√dₖ)V. Queries score keys, scaling keeps dot products from saturating softmax, and the resulting weights blend values. Eight heads learn different projections in parallel."
+      },
+      {
+        "label": "Data",
+        "ref": "§5.1 · Training data",
+        "page": 7,
+        "text": "The authors trained on WMT 2014 English–German with about 4.5 million sentence pairs and English–French with 36 million pairs."
+      },
+      {
+        "label": "Results",
+        "ref": "Table 2 · Translation",
+        "page": 8,
+        "text": "The big Transformer scored 28.4 BLEU on English–German and 41.8 on English–French on newstest2014. BLEU measures overlap with reference translations. These scores concern specific language pairs."
+      },
+      {
+        "label": "Limitations",
+        "ref": "Table 1 · Complexity",
+        "page": 6,
+        "text": "Full self-attention compares all pairs of positions. Its O(n²d) cost grows quadratically with sequence length n, so long sequences can be expensive."
+      },
+      {
+        "label": "Compute",
+        "ref": "§5.2 · Hardware",
+        "page": 7,
+        "text": "Eight NVIDIA P100 GPUs trained the base model for about 12 hours. The big model took about 3.5 days."
+      },
+      {
+        "label": "Extra",
+        "ref": "§3.5 · Positional encoding",
+        "page": 6,
+        "text": "The model adds sine and cosine waves at different frequencies to token embeddings. These positional encodings let it distinguish word order even without recurrence."
+      }
+    ],
+    "slides": [
+      {
+        "heading": "Which word does “it” mean?",
+        "caption": "The robot picked up the cup because it was empty. How can a machine tell what “it” means?",
+        "diagram": [
+          "robot",
+          "cup",
+          "it"
+        ]
+      },
+      {
+        "heading": "Connect the words",
+        "caption": "Older translation models read in sequence. A Transformer lets every input word look at every other word at once.",
+        "diagram": [
+          "Each word",
+          "All words",
+          "Context"
+        ]
+      },
+      {
+        "heading": "Score the connections",
+        "caption": "Each word sends a query. Matching keys get higher scores, so their values contribute more to the answer.",
+        "diagram": [
+          "Query × keys",
+          "Weights",
+          "Blend values"
+        ]
+      },
+      {
+        "heading": "Look in parallel",
+        "caption": "Eight attention heads can learn different connections. Position signals also tell the model where each word appears.",
+        "diagram": [
+          "Word order",
+          "8 heads",
+          "Combined view"
+        ]
+      },
+      {
+        "heading": "Translate step by step",
+        "caption": "The decoder reads the encoded sentence and its earlier output. A mask hides the words it must still predict.",
+        "diagram": [
+          "Encoded input",
+          "Decoder",
+          "Next word"
+        ]
+      },
+      {
+        "heading": "What changed?",
+        "caption": "The larger model scored 28.4 BLEU on English to German. Comparing every word pair still gets expensive for long texts.",
+        "diagram": [
+          "WMT 2014",
+          "EN → DE",
+          "28.4 BLEU"
+        ]
+      }
+    ],
+    "plans": [
+      {
+        "title": "Attention visualizer",
+        "stack": [
+          "Python",
+          "PyTorch",
+          "Streamlit"
+        ],
+        "dataset": "Your own example sentences",
+        "description": "See how a word connects to other words through an interactive attention heatmap.",
+        "steps": [
+          "Write five short sentences with ambiguous pronouns. Tokenize them and give each token a small vector.",
+          "Compute scaled dot products with PyTorch, apply row-wise softmax and plot the resulting matrix. Label random weights as illustrative.",
+          "Add a token selector and a temperature slider. Verify each row sums to one and compare two contexts.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/harvardnlp/annotated-transformer"
+      },
+      {
+        "title": "Mini translation engine",
+        "stack": [
+          "PyTorch",
+          "Hugging Face",
+          "Gradio"
+        ],
+        "dataset": "OPUS Books · English–French",
+        "description": "Train a compact Transformer to translate short phrases.",
+        "steps": [
+          "Split aligned sentences before learning a shared subword vocabulary. Keep a phrasebook baseline.",
+          "Train a two-layer encoder and decoder with padding and causal masks. Save validation loss each epoch.",
+          "Measure BLEU on held-out sentences and inspect ten translations by length.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/harvardnlp/annotated-transformer"
+      },
+      {
+        "title": "Long-context benchmark",
+        "stack": [
+          "PyTorch",
+          "CUDA",
+          "Matplotlib"
+        ],
+        "dataset": "WikiText-2",
+        "description": "Compare dense and windowed attention on memory, speed and language modeling quality.",
+        "steps": [
+          "Create identical token batches at four sequence lengths and fix a model size and random seed.",
+          "Implement dense and sliding-window causal masks. Test that a full-width window matches the dense output.",
+          "Profile memory and latency after warm-up. Plot perplexity against peak memory for each context length.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/harvardnlp/annotated-transformer"
+      }
+    ],
+    "seconds": 60
+  },
+  {
+    "id": "nerf",
+    "arxiv": "2003.08934",
+    "title": "NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis",
+    "short": "NeRF",
+    "by": "Ben Mildenhall et al.",
+    "venue": "ECCV",
+    "year": 2020,
+    "topics": [
+      "Computer Vision",
+      "AI & ML"
+    ],
+    "hook": "Can a collection of ordinary photos let you move a virtual camera through a scene?",
+    "notes": [
+      {
+        "label": "Idea",
+        "ref": "Abstract",
+        "page": 1,
+        "text": "NeRF learns a continuous scene from photos taken at known camera poses. You can then ask it to render a view from a different position."
+      },
+      {
+        "label": "Method",
+        "ref": "Figure 2 · Rendering",
+        "page": 5,
+        "text": "A neural network maps a 3D point and a viewing direction to density and RGB color. A renderer samples points along a ray through each pixel and combines their contributions."
+      },
+      {
+        "label": "Technical detail",
+        "ref": "§4 · Volume rendering",
+        "page": 6,
+        "text": "Each sample contributes Tᵢ(1 − exp(−σᵢδᵢ))cᵢ. Transmittance Tᵢ discounts the colors behind dense material. This differentiable sum allows image errors to update the network."
+      },
+      {
+        "label": "Data",
+        "ref": "Table 1 · Scenes",
+        "page": 10,
+        "text": "The comparisons cover diffuse synthetic objects, eight realistic synthetic objects and eight real forward-facing scenes."
+      },
+      {
+        "label": "Results",
+        "ref": "Table 1 · Rendering quality",
+        "page": 10,
+        "text": "On realistic synthetic scenes, NeRF achieved 31.01 dB PSNR versus 24.88 for LLFF. On real images LLFF scored slightly better on LPIPS, a perceptual metric."
+      },
+      {
+        "label": "Limitations",
+        "ref": "§6.3 · Discussion",
+        "page": 13,
+        "text": "Each new scene requires optimization. The tested approach assumes known camera poses and a static scene, which limits reuse for changing environments."
+      },
+      {
+        "label": "Compute",
+        "ref": "§6.3 · Runtime",
+        "page": 13,
+        "text": "Single-scene optimization took at least 12 hours per scene in the comparison. Sampling many points per ray also makes rendering costly."
+      }
+    ],
+    "slides": [
+      {
+        "heading": "Move beyond a photo",
+        "caption": "Imagine sliding a camera between two photos you already took. What would appear in the missing view?",
+        "diagram": [
+          "Photo A",
+          "Unknown view",
+          "Photo B"
+        ]
+      },
+      {
+        "heading": "Learn a field",
+        "caption": "NeRF learns to answer two questions at each point in space. How dense is it, and what color appears from here?",
+        "diagram": [
+          "Point + angle",
+          "Network",
+          "Density + RGB"
+        ]
+      },
+      {
+        "heading": "Trace a ray",
+        "caption": "Send a ray through each pixel. Nearby dense surfaces hide some of the colors farther down the ray.",
+        "diagram": [
+          "Camera",
+          "Samples",
+          "Pixel"
+        ]
+      },
+      {
+        "heading": "Learn from mistakes",
+        "caption": "Compare rendered pixels with the original photographs. Those errors teach the network how to improve the scene.",
+        "diagram": [
+          "Render",
+          "Compare",
+          "Update"
+        ]
+      },
+      {
+        "heading": "A new viewpoint",
+        "caption": "NeRF improved pixel accuracy on synthetic scenes, but training each scene took hours. A new room means training again.",
+        "diagram": [
+          "New camera",
+          "Learned field",
+          "New view"
+        ]
+      }
+    ],
+    "plans": [
+      {
+        "title": "Ray tracing sandbox",
+        "stack": [
+          "JavaScript",
+          "Canvas"
+        ],
+        "dataset": "Generated colored spheres",
+        "description": "Explore how opacity and depth change the color of a single ray.",
+        "steps": [
+          "Draw a camera and two translucent circles on a canvas.",
+          "Sample density along a draggable ray and blend colors front to back.",
+          "Show accumulated opacity and verify that an opaque first object hides the second.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/bmild/nerf"
+      },
+      {
+        "title": "Tiny neural renderer",
+        "stack": [
+          "Python",
+          "PyTorch",
+          "NumPy"
+        ],
+        "dataset": "Tiny NeRF Lego views",
+        "description": "Fit a small neural field for a single object.",
+        "steps": [
+          "Load camera matrices and reserve three test views.",
+          "Build positional encoding, a small MLP and a differentiable ray sampler.",
+          "Plot PSNR on held-out cameras and render a short orbit.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/bmild/nerf"
+      },
+      {
+        "title": "Adaptive ray sampler",
+        "stack": [
+          "PyTorch",
+          "CUDA"
+        ],
+        "dataset": "NeRF Synthetic · Chair",
+        "description": "Test where additional ray samples improve a render.",
+        "steps": [
+          "Record a reference run with uniform sampling.",
+          "Resample high-density intervals using a coarse network.",
+          "Compare PSNR and milliseconds per image at equal sample budgets.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/bmild/nerf"
+      }
+    ],
+    "seconds": 50
+  },
+  {
+    "id": "diffusion",
+    "arxiv": "2006.11239",
+    "title": "Denoising Diffusion Probabilistic Models",
+    "short": "DDPM",
+    "by": "Jonathan Ho et al.",
+    "venue": "NeurIPS",
+    "year": 2020,
+    "topics": [
+      "Generative AI",
+      "AI & ML",
+      "Computer Vision"
+    ],
+    "hook": "How a model learns to turn random noise into a new image, one small step at a time.",
+    "notes": [
+      {
+        "label": "Idea",
+        "ref": "Abstract",
+        "page": 1,
+        "text": "The model practices undoing small amounts of noise. Starting from random noise, it can repeatedly apply this skill to generate a new image."
+      },
+      {
+        "label": "Method",
+        "ref": "Algorithms 1 and 2",
+        "page": 4,
+        "text": "Training randomly picks a time step and corrupts a real image. A time-conditioned network predicts the added Gaussian noise. Sampling repeatedly updates the image in reverse."
+      },
+      {
+        "label": "Technical detail",
+        "ref": "Equation 14",
+        "page": 5,
+        "text": "The simplified objective minimizes E‖ε − εθ(xₜ,t)‖² over random noise and time steps. This weights noise levels differently from the full variational bound."
+      },
+      {
+        "label": "Data",
+        "ref": "Abstract · Datasets",
+        "page": 1,
+        "text": "The experiments include unconditional 32 × 32 CIFAR-10 generation and 256 × 256 LSUN images."
+      },
+      {
+        "label": "Results",
+        "ref": "Table 1 · CIFAR-10",
+        "page": 5,
+        "text": "The simplified objective produced FID 3.17 and Inception Score 9.46 on unconditional CIFAR-10. FID compares distributions of image features. Lower is better under matched protocols."
+      },
+      {
+        "label": "Limitations",
+        "ref": "§4 · Sampling",
+        "page": 8,
+        "text": "The original reverse chain is sequential. It can take many network evaluations to produce one sample. The reported scores do not evaluate text prompting."
+      },
+      {
+        "label": "Compute",
+        "ref": "Appendix B · Architecture",
+        "page": 14,
+        "text": "The experiments use a U-Net with residual blocks, group normalization, attention and a schedule of 1,000 diffusion steps."
+      }
+    ],
+    "slides": [
+      {
+        "heading": "Start with static",
+        "caption": "Can a field of random dots become an image? First, learn what happens when a real picture falls apart.",
+        "diagram": [
+          "Photo",
+          "Add noise",
+          "Static"
+        ]
+      },
+      {
+        "heading": "Hide the picture",
+        "caption": "At each step, mix in Gaussian noise. Eventually the original picture is almost impossible to recognize.",
+        "diagram": [
+          "Clear",
+          "Noisy",
+          "Random"
+        ]
+      },
+      {
+        "heading": "Predict the noise",
+        "caption": "Show a network a noisy image and the time step. Reward it for identifying the noise that was added.",
+        "diagram": [
+          "Noisy image",
+          "U-Net",
+          "Noise estimate"
+        ]
+      },
+      {
+        "heading": "Reverse the process",
+        "caption": "Begin with fresh noise. Apply the learned update repeatedly, moving a little closer to an image each time.",
+        "diagram": [
+          "Random start",
+          "Denoise",
+          "Repeat"
+        ]
+      },
+      {
+        "heading": "Count the steps",
+        "caption": "The model achieved a FID score of 3.17 on CIFAR-10. The original sampler needed a thousand sequential steps.",
+        "diagram": [
+          "1,000 steps",
+          "CIFAR-10",
+          "3.17 FID"
+        ]
+      }
+    ],
+    "plans": [
+      {
+        "title": "Noise schedule explorer",
+        "stack": [
+          "Python",
+          "NumPy",
+          "Streamlit"
+        ],
+        "dataset": "Your own photos",
+        "description": "Scrub through a forward diffusion process.",
+        "steps": [
+          "Normalize a photo and generate seeded Gaussian noise.",
+          "Apply cumulative noise at 100 levels and expose a time slider.",
+          "Compare linear and cosine schedules at the same step using signal-to-noise ratio.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/hojonathanho/diffusion"
+      },
+      {
+        "title": "Digit generator",
+        "stack": [
+          "PyTorch",
+          "Matplotlib"
+        ],
+        "dataset": "MNIST",
+        "description": "Generate handwritten digits from noise.",
+        "steps": [
+          "Set aside real digits for evaluation and create noisy training pairs.",
+          "Train a tiny time-conditioned U-Net to predict noise.",
+          "Render a reverse trajectory and inspect diversity across 30 random seeds.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/hojonathanho/diffusion"
+      },
+      {
+        "title": "Sampler speed lab",
+        "stack": [
+          "PyTorch",
+          "Diffusers"
+        ],
+        "dataset": "CIFAR-10",
+        "description": "Measure the trade-off between sampling speed and fidelity.",
+        "steps": [
+          "Load a pretrained checkpoint and fix a seed list.",
+          "Run compatible DDPM and DDIM schedules at several step counts.",
+          "Report runtime and feature distances with equal sample sizes and uncertainty.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/hojonathanho/diffusion"
+      }
+    ],
+    "seconds": 50
+  },
+  {
+    "id": "vit",
+    "arxiv": "2010.11929",
+    "title": "An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale",
+    "short": "Vision Transformer",
+    "by": "Alexey Dosovitskiy et al.",
+    "venue": "ICLR",
+    "year": 2021,
+    "topics": [
+      "Computer Vision",
+      "AI & ML"
+    ],
+    "hook": "What happens when a language model’s approach to words is applied to small patches of a picture?",
+    "notes": [
+      {
+        "label": "Idea",
+        "ref": "Abstract",
+        "page": 1,
+        "text": "A Vision Transformer treats a picture as a sequence of patches. Attention lets each patch use information from distant regions for image classification."
+      },
+      {
+        "label": "Method",
+        "ref": "Figure 1 · Architecture",
+        "page": 3,
+        "text": "Flatten each patch, project it into an embedding, add a learned class token and position embeddings, then run a Transformer encoder. The class token feeds a classifier."
+      },
+      {
+        "label": "Technical detail",
+        "ref": "§3.1 · Patch sequence",
+        "page": 3,
+        "text": "An H × W image split into P × P patches produces N = HW/P² tokens before the class token. Halving P quadruples N and increases the size of the attention matrix roughly sixteenfold."
+      },
+      {
+        "label": "Data",
+        "ref": "§4.1 · Setup",
+        "page": 4,
+        "text": "The authors compared pretraining on ImageNet, ImageNet-21k and JFT-300M, followed by transfer to smaller classification datasets."
+      },
+      {
+        "label": "Results",
+        "ref": "Table 2 · Transfer",
+        "page": 6,
+        "text": "ViT-H/14 pretrained on JFT-300M achieved 88.55% mean ImageNet top-1 accuracy after fine-tuning. The size of that pretraining corpus matters."
+      },
+      {
+        "label": "Limitations",
+        "ref": "Figure 3 · Data scale",
+        "page": 7,
+        "text": "With smaller pretraining datasets ViT can trail convolutional models. It bakes in fewer assumptions about locality and translation than a CNN."
+      },
+      {
+        "label": "Compute",
+        "ref": "Table 2 · Pretraining",
+        "page": 6,
+        "text": "The ViT-H/14 run lists about 2,500 TPUv3-core-days of pretraining. Its accuracy should be compared alongside training data and compute."
+      }
+    ],
+    "slides": [
+      {
+        "heading": "Can a photo be a sentence?",
+        "caption": "A sentence has words. What could play the same role for a picture? Try cutting it into small square patches.",
+        "diagram": [
+          "Image",
+          "Grid",
+          "Patches"
+        ]
+      },
+      {
+        "heading": "Make image tokens",
+        "caption": "Flatten each patch and project it into a vector. Add a position signal so the model knows where it came from.",
+        "diagram": [
+          "Pixels",
+          "Projection",
+          "Position"
+        ]
+      },
+      {
+        "heading": "Connect distant regions",
+        "caption": "A Transformer lets patches exchange information. A special class token gathers clues about the whole picture.",
+        "diagram": [
+          "Patches",
+          "Attention",
+          "Class token"
+        ]
+      },
+      {
+        "heading": "Test at scale",
+        "caption": "After large-scale pretraining, the biggest reported model reached 88.55 percent top-one accuracy on ImageNet.",
+        "diagram": [
+          "JFT-300M",
+          "ViT-H/14",
+          "88.55%"
+        ]
+      },
+      {
+        "heading": "Data matters",
+        "caption": "With less training data, convolutional networks could have an advantage. A fair comparison has to account for pretraining.",
+        "diagram": [
+          "Data size",
+          "Compute",
+          "Accuracy"
+        ]
+      }
+    ],
+    "plans": [
+      {
+        "title": "Patch explorer",
+        "stack": [
+          "Python",
+          "Pillow",
+          "Streamlit"
+        ],
+        "dataset": "Personal photo collection",
+        "description": "See how patch size changes token count.",
+        "steps": [
+          "Upload and crop one image to a square.",
+          "Draw grids with three patch sizes and show the sequence.",
+          "Verify the token count and estimate attention matrix size.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/google-research/vision_transformer"
+      },
+      {
+        "title": "Campus scene classifier",
+        "stack": [
+          "PyTorch",
+          "timm"
+        ],
+        "dataset": "Consent-cleared campus photos",
+        "description": "Adapt a pretrained ViT to recognize campus locations.",
+        "steps": [
+          "Collect three location classes and split by capture session.",
+          "Train a linear head on a frozen ViT backbone.",
+          "Inspect the confusion matrix on photos taken at a different time of day.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/google-research/vision_transformer"
+      },
+      {
+        "title": "ViT versus ResNet",
+        "stack": [
+          "PyTorch",
+          "timm",
+          "pandas"
+        ],
+        "dataset": "CIFAR-100",
+        "description": "Benchmark how data volume changes transfer learning.",
+        "steps": [
+          "Select comparably sized backbones and document their pretraining.",
+          "Fine-tune both on three identical stratified subsets.",
+          "Report average accuracy, variance, time and peak memory across seeds.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/google-research/vision_transformer"
+      }
+    ],
+    "seconds": 50
+  },
+  {
+    "id": "bert",
+    "arxiv": "1810.04805",
+    "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+    "short": "BERT",
+    "by": "Jacob Devlin et al.",
+    "venue": "NAACL",
+    "year": 2019,
+    "topics": [
+      "NLP",
+      "AI & ML"
+    ],
+    "hook": "Guessing missing words lets a language model learn from context on both sides of a sentence.",
+    "notes": [
+      {
+        "label": "Idea",
+        "ref": "Abstract",
+        "page": 1,
+        "text": "BERT reads both sides of a missing word. After learning on unlabeled text, the same encoder can be adapted to tasks such as finding answers in a paragraph."
+      },
+      {
+        "label": "Method",
+        "ref": "§3.1 · Pretraining",
+        "page": 4,
+        "text": "The authors trained a Transformer encoder on masked language modeling and next sentence prediction. The second task asks whether one sentence follows another in the source."
+      },
+      {
+        "label": "Technical detail",
+        "ref": "§3.1 · Masking",
+        "page": 4,
+        "text": "They select 15% of WordPiece tokens. Of those, 80% are masked, 10% replaced by a random token and 10% left unchanged. The loss predicts the original selected tokens."
+      },
+      {
+        "label": "Data",
+        "ref": "§3.1 · Corpus",
+        "page": 5,
+        "text": "Pretraining used BooksCorpus with 800 million words and English Wikipedia with 2.5 billion words. Evaluation included GLUE and SQuAD."
+      },
+      {
+        "label": "Results",
+        "ref": "§4.1 · GLUE",
+        "page": 6,
+        "text": "BERT Large reported an aggregate GLUE score of 80.5. The score combines different language tasks and is specific to that benchmark version."
+      },
+      {
+        "label": "Limitations",
+        "ref": "§3.1 · Masking",
+        "page": 4,
+        "text": "The mask symbol is absent at fine-tuning time. Random and unchanged token replacements reduce the mismatch between pretraining and later use."
+      },
+      {
+        "label": "Compute",
+        "ref": "Appendix A · Pretraining",
+        "page": 13,
+        "text": "The authors report four days of pretraining with 16 TPU chips for Base and 64 for Large. Fine-tuning can reuse those weights."
+      }
+    ],
+    "slides": [
+      {
+        "heading": "Read both ways",
+        "caption": "I sat by the bank and watched the river. Which meaning of bank fits best? The words after it help.",
+        "diagram": [
+          "the",
+          "bank",
+          "river"
+        ]
+      },
+      {
+        "heading": "Hide a word",
+        "caption": "BERT practices guessing selected words using clues on the left and right. This is masked language modeling.",
+        "diagram": [
+          "Left context",
+          "[MASK]",
+          "Right context"
+        ]
+      },
+      {
+        "heading": "Connect sentences",
+        "caption": "The original training also asks whether two sentences followed each other in the source text.",
+        "diagram": [
+          "Sentence A",
+          "Sentence B",
+          "Neighbors?"
+        ]
+      },
+      {
+        "heading": "Reuse the encoder",
+        "caption": "Once trained, the same encoder can learn a new job from labeled examples, such as locating an answer.",
+        "diagram": [
+          "Question",
+          "Paragraph",
+          "Answer span"
+        ]
+      },
+      {
+        "heading": "Measure transfer",
+        "caption": "The large model reached 80.5 on the GLUE benchmark. Pretraining was expensive, but students can reuse the weights.",
+        "diagram": [
+          "Pretrain",
+          "Fine-tune",
+          "Evaluate"
+        ]
+      }
+    ],
+    "plans": [
+      {
+        "title": "Missing word game",
+        "stack": [
+          "Python",
+          "Transformers",
+          "Gradio"
+        ],
+        "dataset": "Student-written sentences",
+        "description": "Guess a missing word and compare your answer with BERT.",
+        "steps": [
+          "Draft ten contexts with a single blank.",
+          "Run a masked language pipeline and display five guesses.",
+          "Track top-five hits and inspect ambiguous sentences.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/google-research/bert"
+      },
+      {
+        "title": "Study question finder",
+        "stack": [
+          "Python",
+          "PyTorch",
+          "Streamlit"
+        ],
+        "dataset": "SQuAD v1.1",
+        "description": "Highlight an answer inside a study passage.",
+        "steps": [
+          "Load a small SQuAD split and inspect answer positions.",
+          "Map model token offsets back to text spans.",
+          "Compute exact match and F1, then inspect truncated passages.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/google-research/bert"
+      },
+      {
+        "title": "Domain shift study",
+        "stack": [
+          "Transformers",
+          "PyTorch"
+        ],
+        "dataset": "SST-2 and IMDb",
+        "description": "Measure how a sentiment classifier transfers to a second corpus.",
+        "steps": [
+          "Normalize positive and negative labels across both sources.",
+          "Fit a BERT head on SST-2 and freeze the test sets.",
+          "Compare calibration and accuracy by review length across domains.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/google-research/bert"
+      }
+    ],
+    "seconds": 50
+  },
+  {
+    "id": "robot",
+    "arxiv": "2212.06817",
+    "title": "RT-1: Robotics Transformer for Real-World Control at Scale",
+    "short": "RT-1",
+    "by": "Anthony Brohan et al.",
+    "venue": "arXiv preprint",
+    "year": 2022,
+    "topics": [
+      "Robotics",
+      "AI & ML"
+    ],
+    "hook": "A robot can learn from camera frames, language instructions and thousands of demonstrations.",
+    "notes": [
+      {
+        "label": "Idea",
+        "ref": "Abstract",
+        "page": 1,
+        "text": "RT-1 learns to map a short history of images and a spoken-style written instruction to robot actions by imitating human demonstrations."
+      },
+      {
+        "label": "Method",
+        "ref": "Figure 3 · Architecture",
+        "page": 6,
+        "text": "An instruction embedding conditions an EfficientNet image encoder. TokenLearner compresses visual features, then a decoder-only Transformer predicts action tokens."
+      },
+      {
+        "label": "Technical detail",
+        "ref": "Action tokenization",
+        "page": 6,
+        "text": "Continuous actions are divided into 256 bins per dimension. Six frames with eight tokens each provide 48 history tokens for the Transformer."
+      },
+      {
+        "label": "Data",
+        "ref": "§5 · Training data",
+        "page": 7,
+        "text": "The authors collected around 130,000 demonstrations using 13 robots, covering more than 700 tasks."
+      },
+      {
+        "label": "Results",
+        "ref": "Table 2 · Performance",
+        "page": 10,
+        "text": "RT-1 achieved 97% success on seen tasks and 76% on unseen instructions in this evaluation. New background settings yielded 59%."
+      },
+      {
+        "label": "Limitations",
+        "ref": "Table 2 · Backgrounds",
+        "page": 10,
+        "text": "Performance dropped on changed backgrounds. The study evaluates a particular robot fleet and set of environments. The results do not establish reliability in arbitrary homes."
+      },
+      {
+        "label": "Compute",
+        "ref": "Figure 3 · Controller",
+        "page": 6,
+        "text": "Compressing visual inputs reduces the sequence to 48 tokens. The Transformer backbone uses eight attention layers and about 19 million parameters."
+      }
+    ],
+    "slides": [
+      {
+        "heading": "Pick up the cup",
+        "caption": "How does a robot convert a short instruction into a sequence of actions? Start with demonstrations.",
+        "diagram": [
+          "Instruction",
+          "Camera",
+          "Action"
+        ]
+      },
+      {
+        "heading": "Watch a demonstration",
+        "caption": "Researchers gathered around a hundred and thirty thousand demonstrations across a fleet of thirteen robots.",
+        "diagram": [
+          "13 robots",
+          "700+ tasks",
+          "130k demos"
+        ]
+      },
+      {
+        "heading": "Compress the scene",
+        "caption": "The instruction steers an image encoder. Six camera frames become a short sequence of visual tokens.",
+        "diagram": [
+          "6 frames",
+          "8 per frame",
+          "48 tokens"
+        ]
+      },
+      {
+        "heading": "Choose an action",
+        "caption": "A Transformer predicts bins for motion and gripper control. Each new camera frame updates the next decision.",
+        "diagram": [
+          "History",
+          "Transformer",
+          "Action bins"
+        ]
+      },
+      {
+        "heading": "Change the background",
+        "caption": "Success reached 97 percent on familiar tasks but fell to 59 percent with changed backgrounds. The setting matters.",
+        "diagram": [
+          "Seen tasks",
+          "New setting",
+          "59% success"
+        ]
+      }
+    ],
+    "plans": [
+      {
+        "title": "Action token playground",
+        "stack": [
+          "Python",
+          "NumPy",
+          "Streamlit"
+        ],
+        "dataset": "Synthetic 2D trajectories",
+        "description": "Visualize how a simulated point moves after quantization.",
+        "steps": [
+          "Generate circles and line paths in a bounded square.",
+          "Convert each coordinate into bins and decode their centers.",
+          "Plot reconstruction error at 8, 32 and 256 bins.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/google-research/robotics_transformer"
+      },
+      {
+        "title": "Instruction grid world",
+        "stack": [
+          "Gymnasium",
+          "PyTorch"
+        ],
+        "dataset": "Simulated grid demonstrations",
+        "description": "Train a virtual agent to navigate to a named color.",
+        "steps": [
+          "Generate small boards, target labels and shortest paths.",
+          "Imitate the next actions using a small sequence model.",
+          "Measure success on unseen color and location pairs.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/google-research/robotics_transformer"
+      },
+      {
+        "title": "Visual robustness lab",
+        "stack": [
+          "PyTorch",
+          "Gymnasium"
+        ],
+        "dataset": "Procedural grid scenes",
+        "description": "Investigate background shift in simulation.",
+        "steps": [
+          "Make matched training and test scenes with different textures.",
+          "Compare a baseline imitation learner against an augmented version.",
+          "Report success by background and test whether target position is a confound.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/google-research/robotics_transformer"
+      }
+    ],
+    "seconds": 50
+  },
+  {
+    "id": "rag",
+    "arxiv": "2005.11401",
+    "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+    "short": "RAG",
+    "by": "Patrick Lewis et al.",
+    "venue": "NeurIPS",
+    "year": 2020,
+    "topics": [
+      "Generative AI",
+      "NLP"
+    ],
+    "hook": "What changes when a language model can search a reference library before writing an answer?",
+    "notes": [
+      {
+        "label": "Idea",
+        "ref": "Abstract",
+        "page": 1,
+        "text": "RAG pairs a language model with a searchable collection. Relevant passages give it evidence it can use while generating an answer."
+      },
+      {
+        "label": "Method",
+        "ref": "§2.2–2.3 · Components",
+        "page": 3,
+        "text": "A dense passage retriever uses a question encoder and a document index. A BART generator reads the input with each retrieved passage, and the model combines predictions."
+      },
+      {
+        "label": "Technical detail",
+        "ref": "§2 · Variants",
+        "page": 3,
+        "text": "RAG-Sequence marginalizes over passages for the whole answer. RAG-Token allows a different passage per generated token. Both approximate the sum with the top K retrieved passages."
+      },
+      {
+        "label": "Data",
+        "ref": "§3.1 · Question answering",
+        "page": 4,
+        "text": "The index contains roughly 21 million 100-word chunks of English Wikipedia. Test tasks include Natural Questions, TriviaQA, WebQuestions and CuratedTREC."
+      },
+      {
+        "label": "Results",
+        "ref": "Table 1 · Open-domain QA",
+        "page": 6,
+        "text": "On Natural Questions the paper reports 44.5 exact match for RAG-Sequence and 44.1 for RAG-Token. The ordering varies across datasets."
+      },
+      {
+        "label": "Limitations",
+        "ref": "§4.1 · Analysis",
+        "page": 6,
+        "text": "A generated answer can come from model memory even if it is absent from the retrieved documents. Retrieval alone cannot guarantee that a passage supports a claim."
+      },
+      {
+        "label": "Compute",
+        "ref": "Figure 3 · Retrieval",
+        "page": 8,
+        "text": "Larger retrieval sets can increase work at inference. The choice of document count affects accuracy differently for the two variants."
+      }
+    ],
+    "slides": [
+      {
+        "heading": "An open-book exam",
+        "caption": "What if a language model could look something up before answering? It would need a library and a search strategy.",
+        "diagram": [
+          "Question",
+          "Search",
+          "Answer"
+        ]
+      },
+      {
+        "heading": "Index the library",
+        "caption": "The researchers split Wikipedia into millions of passages. A retriever represents questions and passages as vectors.",
+        "diagram": [
+          "Wikipedia",
+          "Passages",
+          "Index"
+        ]
+      },
+      {
+        "heading": "Retrieve evidence",
+        "caption": "Search for passages whose vectors match the question. Give those passages to a generator alongside the question.",
+        "diagram": [
+          "Query",
+          "Top matches",
+          "Generator"
+        ]
+      },
+      {
+        "heading": "Combine the predictions",
+        "caption": "One variant considers the same document for an entire answer. The other can switch documents between words.",
+        "diagram": [
+          "Passage",
+          "Sequence",
+          "Or token"
+        ]
+      },
+      {
+        "heading": "Check the answer",
+        "caption": "Retrieval improved several results, yet models could answer from memory. You still need to check the evidence.",
+        "diagram": [
+          "Answer",
+          "Evidence",
+          "Verify"
+        ]
+      }
+    ],
+    "plans": [
+      {
+        "title": "Lecture note search",
+        "stack": [
+          "Python",
+          "scikit-learn",
+          "Streamlit"
+        ],
+        "dataset": "Your lecture notes",
+        "description": "Find the paragraphs that best match a class question.",
+        "steps": [
+          "Split notes into paragraphs with page identifiers.",
+          "Rank paragraphs with TF-IDF and cosine similarity.",
+          "Label twenty questions and report recall in the top three.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/facebookresearch/DPR"
+      },
+      {
+        "title": "Cited study assistant",
+        "stack": [
+          "FastAPI",
+          "FAISS",
+          "Transformers"
+        ],
+        "dataset": "Public course notes",
+        "description": "Answer questions with clickable evidence.",
+        "steps": [
+          "Index passages with source and page metadata.",
+          "Retrieve three passages and constrain answers to their content.",
+          "Test answerable and unanswerable questions and grade citation support.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/facebookresearch/DPR"
+      },
+      {
+        "title": "Retrieval evaluation suite",
+        "stack": [
+          "Python",
+          "PyTorch",
+          "FAISS"
+        ],
+        "dataset": "Natural Questions subset",
+        "description": "Compare sparse, dense and hybrid retrieval.",
+        "steps": [
+          "Build one shared passage collection and relevance set.",
+          "Implement three rankers using identical candidate limits.",
+          "Report recall, reciprocal rank and latency with confidence intervals.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/facebookresearch/DPR"
+      }
+    ],
+    "seconds": 50
+  },
+  {
+    "id": "resnet",
+    "arxiv": "1512.03385",
+    "title": "Deep Residual Learning for Image Recognition",
+    "short": "ResNet",
+    "by": "Kaiming He et al.",
+    "venue": "CVPR",
+    "year": 2016,
+    "topics": [
+      "Computer Vision",
+      "AI & ML"
+    ],
+    "hook": "An extra path around a stack of layers can make a very deep network easier to train.",
+    "notes": [
+      {
+        "label": "Idea",
+        "ref": "Abstract",
+        "page": 1,
+        "text": "ResNet asks a group of layers to learn a correction to its input. A shortcut keeps the original signal available as it moves through the network."
+      },
+      {
+        "label": "Method",
+        "ref": "§3.1 · Residual learning",
+        "page": 3,
+        "text": "When extra layers would ideally do nothing, a residual branch can approximate zero. The shortcut then passes the input through."
+      },
+      {
+        "label": "Technical detail",
+        "ref": "§3.2 · Equation 1",
+        "page": 3,
+        "text": "A residual block adds y = F(x,W) + x before the activation. A projection shortcut can align dimensions when the input and output shapes differ."
+      },
+      {
+        "label": "Data",
+        "ref": "§4.1 · ImageNet",
+        "page": 5,
+        "text": "The authors evaluated classification on ImageNet with 1,000 categories. The training set had about 1.28 million images."
+      },
+      {
+        "label": "Results",
+        "ref": "Table 3 · Classification",
+        "page": 6,
+        "text": "ResNet-50 achieved 6.71% top-5 validation error on ImageNet in Table 3. Compare single models and ensembles separately."
+      },
+      {
+        "label": "Limitations",
+        "ref": "Figure 6 · CIFAR-10",
+        "page": 8,
+        "text": "The 1,202-layer model had higher test error than the 110-layer model despite strong training performance. Extra depth can overfit."
+      },
+      {
+        "label": "Compute",
+        "ref": "Table 1 · Architectures",
+        "page": 5,
+        "text": "The table lists about 3.8 billion FLOPs for ResNet-50. Bottleneck blocks use 1 × 1 convolutions to reduce the cost of the spatial convolution."
+      }
+    ],
+    "slides": [
+      {
+        "heading": "When more layers hurt",
+        "caption": "A deeper network can make more mistakes even on training examples. Why is copying the input so difficult?",
+        "diagram": [
+          "Shallow",
+          "Deeper",
+          "More error?"
+        ]
+      },
+      {
+        "heading": "Keep a shortcut",
+        "caption": "Give a stack of layers an extra path that carries the input unchanged from one end to the other.",
+        "diagram": [
+          "Input",
+          "Skip path",
+          "Output"
+        ]
+      },
+      {
+        "heading": "Learn the difference",
+        "caption": "Now the stack learns a correction. If the best answer is already the input, the correction can be zero.",
+        "diagram": [
+          "Input x",
+          "Add F(x)",
+          "Updated x"
+        ]
+      },
+      {
+        "heading": "Test deeper models",
+        "caption": "The researchers trained residual networks up to 152 layers on ImageNet. Deeper versions improved classification in those experiments.",
+        "diagram": [
+          "50 layers",
+          "101 layers",
+          "152 layers"
+        ]
+      },
+      {
+        "heading": "Watch for overfitting",
+        "caption": "On smaller images, an even deeper model reduced training error but generalized worse. Always check a separate test set.",
+        "diagram": [
+          "Train",
+          "Validate",
+          "Test"
+        ]
+      }
+    ],
+    "plans": [
+      {
+        "title": "Residual block sandbox",
+        "stack": [
+          "Python",
+          "PyTorch"
+        ],
+        "dataset": "Synthetic feature tensors",
+        "description": "Watch a shortcut preserve its input.",
+        "steps": [
+          "Create a batch of small image tensors.",
+          "Implement an identity shortcut and a two-convolution residual branch.",
+          "Set branch weights to zero and verify the pre-activation output equals the input.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/pytorch/vision"
+      },
+      {
+        "title": "Small image classifier",
+        "stack": [
+          "PyTorch",
+          "torchvision"
+        ],
+        "dataset": "CIFAR-10",
+        "description": "Train a compact residual classifier.",
+        "steps": [
+          "Prepare splits and basic augmentation.",
+          "Compare a plain CNN with a residual counterpart.",
+          "Chart loss and class errors over matching epochs.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/pytorch/vision"
+      },
+      {
+        "title": "Depth and generalization",
+        "stack": [
+          "PyTorch",
+          "TensorBoard"
+        ],
+        "dataset": "CIFAR-100",
+        "description": "Measure when deeper networks start to overfit.",
+        "steps": [
+          "Define three depths with a common block structure.",
+          "Control the optimizer, seed schedule and augmentations.",
+          "Compare training gaps with validation error and inference cost.",
+          "Publish a reproducible demo with the input, output, a failure case and a link to the original paper."
+        ],
+        "repo": "https://github.com/pytorch/vision"
+      }
+    ],
+    "seconds": 50
+  }
+]
