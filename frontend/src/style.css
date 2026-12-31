@@ -171,6 +171,8 @@ small {
 }
 .layout {
   padding-left: var(--side);
+  min-width: 0;
+  overflow-x: clip;
 }
 .side {
   z-index: 12;
@@ -296,6 +298,8 @@ nav small {
 }
 main {
   max-width: 1570px;
+  width: 100%;
+  min-width: 0;
   margin: auto;
   padding: 27px var(--pad) 70px;
 }
