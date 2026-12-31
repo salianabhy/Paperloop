@@ -2,6 +2,7 @@ import React, { useRef } from 'react'
 import abhijeetImg from './images/team/abhijeet.jpg'
 import nishantImg from './images/team/nishant.jpg'
 import vikasImg from './images/team/vikas.jpg'
+import asmitImg from './images/team/asmit.jpg'
 
 // Add future Core Team members straight to this array — they scroll smoothly to the right!
 const TEAM = [
@@ -34,6 +35,16 @@ const TEAM = [
     image: vikasImg,
     alt: 'Portrait of Vikas SM, Co-founder and Backend & Database Engineer at Paperloop',
     objectPosition: '42% 44%',
+  },
+  {
+    index: '04',
+    name: 'Asmit Chaterjee',
+    role: 'Co-founder · AI/ML · Backend',
+    bio: 'Architects Paperloop’s backend infrastructure, database systems, authentication, AI/ML integration, and development of the research-to-understanding experience.',
+    tags: ['Backend APIs', 'Database Architecture', 'AI / ML'],
+    image: asmitImg,
+    alt: 'Portrait of Asmit Chaterjee, Co-founder, AI/ML and Backend at Paperloop',
+    objectPosition: '50% 38%',
   },
 ]
 
