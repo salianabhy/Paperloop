@@ -5,13 +5,13 @@ export async function exportReelWebm(paper, onProgress) {
   if (typeof MediaRecorder === 'undefined') {
     throw new Error('Video export is not supported in this browser. Try Chrome or Edge.')
   }
-  const slides = (paper.slides || []).slice(0, 6)
+  const slides = (paper.slides || []).slice(0, 12)
   if (!slides.length) throw new Error('No explainer slides available to export.')
 
   const W = 1280
   const H = 720
   const FPS = 30
-  const SEC_PER_SLIDE = 2.6
+  const SEC_PER_SLIDE = slides.length > 6 ? 2.1 : 2.6
   const totalSec = slides.length * SEC_PER_SLIDE
 
   const canvas = document.createElement('canvas')

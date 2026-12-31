@@ -1,5 +1,5 @@
 // Lightweight network-first service worker for Paperloop PWA shell
-const CACHE = 'paperloop-shell-v17'
+const CACHE = 'paperloop-shell-v20'
 self.addEventListener('install', (e) => {
   self.skipWaiting()
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/'])))

@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 
 from .study import extract_pdf, generate, llm_enabled, tts_enabled
 from .catalog import cached
+from .lecture_engine import parse_paper_structure, build_deep_lecture
 
 ROOT = Path(__file__).resolve().parent
 DB = Path(os.getenv("PAPERLOOP_DB", ROOT / "paperloop.db"))
@@ -64,6 +65,9 @@ def setup():
           topic TEXT, body TEXT, link TEXT, project TEXT, challenge TEXT, created INTEGER);
         CREATE TABLE IF NOT EXISTS trending_cache (
           id INTEGER PRIMARY KEY CHECK (id = 1), updated REAL, items TEXT);
+        CREATE TABLE IF NOT EXISTS lectures (
+          pid TEXT PRIMARY KEY, uid INTEGER, status TEXT, progress INTEGER DEFAULT 0,
+          stage TEXT, error TEXT, lecture_json TEXT, updated REAL);
         """)
     db.close()
 
@@ -864,6 +868,120 @@ def ai(body: Prompt, user=Depends(current), db=Depends(database, scope="function
     if body.paper in PAPERS:
         p = {**p, "notes": p["notes"] + cached(p)}
     return generate(p, body.question, body.indexes, body.kind)
+
+
+# ── Deep ~10-minute Interactive Lecture Pipeline (async jobs + SQLite cache) ──
+
+def _set_lecture_state(pid: str, uid: int, status: str, progress: int, stage: str, error: str = "", lecture_obj=None):
+    with connect() as db:
+        db.execute(
+            """INSERT INTO lectures (pid, uid, status, progress, stage, error, lecture_json, updated)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(pid) DO UPDATE SET
+                 status=excluded.status, progress=excluded.progress, stage=excluded.stage,
+                 error=excluded.error,
+                 lecture_json=COALESCE(excluded.lecture_json, lectures.lecture_json),
+                 updated=excluded.updated""",
+            (
+                pid,
+                uid,
+                status,
+                progress,
+                stage,
+                error,
+                json.dumps(lecture_obj) if lecture_obj is not None else None,
+                time.time(),
+            ),
+        )
+
+
+def _run_lecture_job(pid: str, uid: int, is_public: bool):
+    try:
+        _set_lecture_state(pid, uid, "running", 10, "Parsing paper structure & sections")
+        raw_pdf = None
+        paper_dict = None
+        if is_public:
+            paper_dict = dict(PAPERS[pid])
+            extra_notes = cached(paper_dict)
+            if extra_notes:
+                paper_dict["notes"] = list(paper_dict.get("notes") or []) + extra_notes
+        else:
+            with connect() as db:
+                row = db.execute("SELECT data, pdf FROM uploads WHERE uid=? AND id=?", (uid, pid)).fetchone()
+                if not row:
+                    _set_lecture_state(pid, uid, "error", 0, "Failed", "Uploaded PDF not found.")
+                    return
+                paper_dict = json.loads(row["data"])
+                raw_pdf = row["pdf"]
+
+        _set_lecture_state(pid, uid, "running", 26, "Extracting equations, tables & concept graph")
+        struct = parse_paper_structure(raw_pdf=raw_pdf, title=paper_dict.get("title", ""), paper_dict=paper_dict)
+
+        def on_progress(pct: int, stage: str):
+            _set_lecture_state(pid, uid, "running", int(pct), stage)
+
+        lecture = build_deep_lecture(
+            pid,
+            struct,
+            paper_meta=paper_dict,
+            use_llm=llm_enabled(),
+            progress_cb=on_progress,
+        )
+        _set_lecture_state(pid, uid, "ready", 100, "Ready", "", lecture)
+    except Exception as exc:
+        _set_lecture_state(pid, uid, "error", 0, "Generation failed", str(exc)[:240])
+
+
+class LectureRequest(BaseModel):
+    force: bool = False
+
+
+@app.get("/api/lectures/{pid}")
+def get_lecture(pid: str, user=Depends(current), db=Depends(database, scope="function")):
+    is_public = pid in PAPERS
+    if not is_public:
+        paper_for(pid, db, user)
+    row = db.execute("SELECT status, progress, stage, error, lecture_json, updated FROM lectures WHERE pid=?", (pid,)).fetchone()
+    if not row:
+        return {"status": "missing", "progress": 0, "stage": ""}
+    if row["status"] == "ready" and row["lecture_json"]:
+        return {"status": "ready", "progress": 100, "stage": "Ready", "lecture": json.loads(row["lecture_json"])}
+    return {
+        "status": row["status"],
+        "progress": row["progress"] or 0,
+        "stage": row["stage"] or "",
+        "error": row["error"] or "",
+    }
+
+
+@app.post("/api/lectures/{pid}/generate")
+def start_lecture(pid: str, body: LectureRequest = LectureRequest(), user=Depends(current), db=Depends(database, scope="function")):
+    import threading
+
+    is_public = pid in PAPERS
+    if not is_public:
+        paper_for(pid, db, user)
+    _rate_limit(user["id"], "lecture", limit=12, window=60.0)
+
+    existing = db.execute("SELECT status, progress, stage, lecture_json FROM lectures WHERE pid=?", (pid,)).fetchone()
+    if existing and existing["status"] == "ready" and existing["lecture_json"] and not body.force:
+        return {"status": "ready", "progress": 100, "stage": "Ready", "lecture": json.loads(existing["lecture_json"])}
+    if existing and existing["status"] == "running" and not body.force:
+        return {"status": "running", "progress": existing["progress"] or 10, "stage": existing["stage"] or "Working"}
+
+    _set_lecture_state(pid, user["id"], "queued", 4, "Queued for analysis")
+    t = threading.Thread(target=_run_lecture_job, args=(pid, user["id"], is_public), daemon=True, name=f"lecture-{pid}")
+    t.start()
+    return {"status": "queued", "progress": 4, "stage": "Queued for analysis"}
+
+
+@app.delete("/api/lectures/{pid}")
+def clear_lecture(pid: str, user=Depends(current), db=Depends(database, scope="function")):
+    is_public = pid in PAPERS
+    if not is_public:
+        paper_for(pid, db, user)
+    db.execute("DELETE FROM lectures WHERE pid=?", (pid,))
+    return {"ok": True}
 
 
 app.mount(

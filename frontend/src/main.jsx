@@ -38,6 +38,7 @@ import {
   Download,
   LibraryBig,
   GalleryVertical,
+  PlayCircle,
   Sun,
   Moon,
 } from 'lucide-react'
@@ -61,6 +62,7 @@ import Playground, { projectFile, download } from './Playground'
 import { CuratedScene } from './diagrams/CuratedScenes'
 import ScrollFeed from './ScrollFeed'
 import Landing from './Landing'
+import LecturePlayer from './lecture/LecturePlayer'
 import { exportReelWebm } from './recorder'
 import Player from './Player'
 import { getInitialTheme, applyTheme } from './theme'
@@ -72,6 +74,7 @@ const useApp = () => useContext(Context)
 const navigation = [
   ['Discover', Compass],
   ['Scroll', GalleryVertical],
+  ['Deep Lecture', PlayCircle],
   ['Research AI', Sparkles],
   ['Paper2Build', Blocks],
   ['Community', UsersRound],
@@ -452,12 +455,12 @@ function App() {
           <nav>
             {navigation.map(([name, Icon], i) => (
               <React.Fragment key={name}>
-                {i === 5 && <div className="eyebrow navLabel">Library</div>}
+                {i === 6 && <div className="eyebrow navLabel">Library</div>}
                 <button className={page === name ? 'active' : ''} onClick={() => go(name)}>
                   <Icon />
                   {name}
-                  {i === 5 && !!data.saved.length && <small>{data.saved.length}</small>}
-                  {i === 6 && !!Object.keys(data.projects).length && (
+                  {i === 6 && !!data.saved.length && <small>{data.saved.length}</small>}
+                  {i === 7 && !!Object.keys(data.projects).length && (
                     <small>{Object.keys(data.projects).length}</small>
                   )}
                 </button>
@@ -540,6 +543,8 @@ function App() {
                 show('upload')
               }}
             />
+          ) : page === 'Deep Lecture' ? (
+            <LecturePlayer key={p.id} paper={p} notify={notify} />
           ) : page === 'Research AI' ? (
             <Study key={p.id} />
           ) : page === 'Paper2Build' ? (
@@ -757,7 +762,11 @@ function Discover() {
           </div>
           <p className="hook">{p.hook}</p>
           <div className="actions row">
-            <button className="action primary" onClick={() => go('Paper2Build')}>
+            <button className="action primary" onClick={() => go('Deep Lecture')}>
+              <PlayCircle />
+              10-min deep lecture
+            </button>
+            <button className="action" onClick={() => go('Paper2Build')}>
               <Blocks />
               Build a project
             </button>
