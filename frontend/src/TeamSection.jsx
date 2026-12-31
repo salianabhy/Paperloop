@@ -2,7 +2,7 @@ import React, { useRef } from 'react'
 import abhijeetImg from './images/team/abhijeet.jpg'
 import nishantImg from './images/team/nishant.jpg'
 import vikasImg from './images/team/vikas.jpg'
-import asmitImg from './images/team/asmit.jpg'
+import asmitImg from './images/team/asmitc.jpeg'
 
 // Add future Core Team members straight to this array — they scroll smoothly to the right!
 const TEAM = [
