@@ -62,7 +62,7 @@ import Playground, { projectFile, download } from './Playground'
 import { CuratedScene } from './diagrams/CuratedScenes'
 import ScrollFeed from './ScrollFeed'
 import Landing from './Landing'
-import LecturePlayer from './lecture/LecturePlayer'
+import PaperWorkspace from './lecture/PaperWorkspace'
 import { exportReelWebm } from './recorder'
 import Player from './Player'
 import { getInitialTheme, applyTheme } from './theme'
@@ -544,7 +544,13 @@ function App() {
               }}
             />
           ) : page === 'Deep Lecture' ? (
-            <LecturePlayer key={p.id} paper={p} notify={notify} />
+            <PaperWorkspace
+              key={p.id}
+              paper={p}
+              notify={notify}
+              onAskAI={(paper) => go('Research AI', paper)}
+              onBuild={(paper) => go('Paper2Build', paper)}
+            />
           ) : page === 'Research AI' ? (
             <Study key={p.id} />
           ) : page === 'Paper2Build' ? (

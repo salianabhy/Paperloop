@@ -482,13 +482,15 @@ function MechanismStepperScene({ scene, progress, paper }) {
   )
 }
 
-// 6. 3B1B-style Mathematical Equation + Matrix Tensor Transform Walkthrough
+// 6. 3B1B-style Mathematical Equation + Matrix Tensor Transform + 3-Level Walkthrough
 function EquationWalkthroughScene({ scene, progress, paper }) {
   const [temp, setTemp] = useState(0.7)
+  const [mathLevel, setMathLevel] = useState('beginner')
   const details = scene.variableDetails || (scene.variables || ['x', 'θ', 'y']).map((v) => ({ symbol: v, meaning: 'paper variable' }))
   const activeVar = Math.min(details.length - 1, Math.floor(progress * Math.max(1, details.length)))
   const sharpness = Math.round((1 / Math.max(0.2, temp)) * 20)
   const activeRow = Math.floor((progress * 3) % 3)
+  const levelText = scene.levels?.[mathLevel] || scene.context
 
   return (
     <div className="lx-canvas">
@@ -498,9 +500,23 @@ function EquationWalkthroughScene({ scene, progress, paper }) {
           <h3>{scene.title}</h3>
           <p>{scene.subtitle}</p>
         </div>
-        <span className={scene.reported ? 'lx-pill-green' : 'lx-badge-warn'}>
-          {scene.reported ? 'From PDF' : 'Conceptual form'}
-        </span>
+        <div className="lx-head-actions">
+          <div className="lx-level-pills" role="group" aria-label="Explanation depth">
+            {['beginner', 'intermediate', 'advanced'].map((lv) => (
+              <button
+                key={lv}
+                type="button"
+                className={mathLevel === lv ? 'on' : ''}
+                onClick={() => setMathLevel(lv)}
+              >
+                {lv[0].toUpperCase() + lv.slice(1)}
+              </button>
+            ))}
+          </div>
+          <span className={scene.reported ? 'lx-pill-green' : 'lx-badge-warn'}>
+            {scene.reported ? 'From PDF' : 'Conceptual form'}
+          </span>
+        </div>
       </div>
       <div className="lx-eq-box">
         <div className="lx-eq-text">{scene.expression}</div>
@@ -545,7 +561,7 @@ function EquationWalkthroughScene({ scene, progress, paper }) {
           </div>
         ))}
       </div>
-      <div className="lx-eq-context">{scene.context}</div>
+      <div className="lx-eq-context">{levelText}</div>
       <div className="lx-controls-row">
         <label className="lx-slider-label">
           <span>Illustrative sharpness (τ = {temp.toFixed(2)})</span>
@@ -651,10 +667,12 @@ function PipelineTimelineScene({ scene, progress, paper }) {
   )
 }
 
-// 9. Benchmark Results Chart (real extracted numbers ONLY!)
+// 9. Benchmark Results Chart + Expandable Original Tables
 function BenchmarkChartScene({ scene, progress, paper }) {
   const [selected, setSelected] = useState(0)
+  const [showTable, setShowTable] = useState(false)
   const bars = scene.bars || []
+  const tables = scene.tables || []
   const maxVal = Math.max(1, ...bars.map((b) => Math.abs(Number(b.numeric) || 1)))
   const active = bars[selected] || bars[0]
 
@@ -666,9 +684,29 @@ function BenchmarkChartScene({ scene, progress, paper }) {
           <h3>{scene.title}</h3>
           <p>{scene.subtitle}</p>
         </div>
-        <span className="lx-pill-green">Reported from PDF</span>
+        <div className="lx-head-actions">
+          {tables.length > 0 && (
+            <button type="button" className={`lx-tag ${showTable ? 'lx-tag-on' : ''}`} onClick={() => setShowTable((v) => !v)}>
+              {showTable ? 'View chart' : `View Table ${tables[0].number}`}
+            </button>
+          )}
+          <span className="lx-pill-green">Reported from PDF</span>
+        </div>
       </div>
-      {bars.length > 0 ? (
+      {showTable && tables[0] ? (
+        <div className="lx-table-wrap">
+          <table className="lx-table">
+            <thead>
+              <tr>{(tables[0].headers || []).map((h, i) => <th key={i}>{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {(tables[0].rows || []).slice(0, 6).map((r, ri) => (
+                <tr key={ri}>{r.map((c, ci) => <td key={ci}>{c}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : bars.length > 0 ? (
         <div className="lx-bars">
           {bars.map((b, i) => {
             const pct = Math.max(8, (Math.abs(Number(b.numeric) || 1) / maxVal) * 100 * easeOut(progress * 2.2 + 0.25))

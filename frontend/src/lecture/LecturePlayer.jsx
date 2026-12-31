@@ -38,14 +38,19 @@ function WordCaption({ text, charIndex }) {
   })
 }
 
-export default function LecturePlayer({ paper, notify }) {
-  const [status, setStatus] = useState('loading') // loading | missing | queued | running | ready | error
-  const [progressPct, setProgressPct] = useState(0)
-  const [stage, setStage] = useState('')
-  const [errText, setErrText] = useState('')
-  const [lecture, setLecture] = useState(null)
-
-  const [chIdx, setChIdx] = useState(0)
+export default function LecturePlayer({
+  paper,
+  knowledge,
+  chIdx: controlledIdx,
+  setChIdx: setControlledIdx,
+  notify,
+  onRebuild,
+  onOpenTab,
+}) {
+  const [internalIdx, setInternalIdx] = useState(0)
+  const chIdx = controlledIdx ?? internalIdx
+  const setChIdx = setControlledIdx ?? setInternalIdx
+  const lecture = knowledge
   const [chClock, setChClock] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
@@ -63,7 +68,6 @@ export default function LecturePlayer({ paper, notify }) {
   const [useHdTts, setUseHdTts] = useState(false)
 
   const boxRef = useRef(null)
-  const pollRef = useRef(null)
   const speechDoneRef = useRef(true)
   const audioElRef = useRef(null)
   const prefetchRef = useRef(new Map())
@@ -94,111 +98,12 @@ export default function LecturePlayer({ paper, notify }) {
     return () => synth.removeEventListener?.('voiceschanged', refresh)
   }, [synth])
 
-  // Load cached lecture or start background generation
-  const startGeneration = useCallback(
-    async (force = false) => {
-      if (standalone) {
-        setStatus('running')
-        setProgressPct(45)
-        setStage('Analyzing paper & building 12-chapter storyboard…')
-        setTimeout(() => {
-          const lec = buildClientLecture(paper)
-          setLecture(lec)
-          setStatus('ready')
-          setProgressPct(100)
-          setChIdx(0)
-          setChClock(0)
-        }, 320)
-        return
-      }
-      try {
-        setStatus('queued')
-        setErrText('')
-        setProgressPct(6)
-        setStage('Queued for analysis')
-        const res = await request(`lectures/${paper.id}/generate`, 'POST', { force })
-        if (res.status === 'ready' && res.lecture) {
-          setLecture(res.lecture)
-          setStatus('ready')
-          setProgressPct(100)
-        } else {
-          setStatus(res.status || 'running')
-          setProgressPct(res.progress || 10)
-          setStage(res.stage || 'Parsing paper…')
-        }
-      } catch (e) {
-        setStatus('error')
-        setErrText(e.message || 'Could not start deep lecture generation.')
-      }
-    },
-    [paper],
-  )
-
   useEffect(() => {
-    let active = true
     setPlaying(false)
-    setChIdx(0)
     setChClock(0)
     setCompleted([])
     setQuizPick(null)
-    if (standalone) {
-      startGeneration(false)
-      return () => {
-        active = false
-      }
-    }
-    setStatus('loading')
-    request(`lectures/${paper.id}`)
-      .then((res) => {
-        if (!active) return
-        if (res.status === 'ready' && res.lecture) {
-          setLecture(res.lecture)
-          setStatus('ready')
-        } else if (res.status === 'running' || res.status === 'queued') {
-          setStatus(res.status)
-          setProgressPct(res.progress || 10)
-          setStage(res.stage || 'Analyzing paper…')
-        } else if (res.status === 'error') {
-          setStatus('error')
-          setErrText(res.error || 'Previous generation failed.')
-        } else {
-          startGeneration(false)
-        }
-      })
-      .catch(() => {
-        if (active) startGeneration(false)
-      })
-    return () => {
-      active = false
-      clearInterval(pollRef.current)
-    }
-  }, [paper.id, startGeneration])
-
-  // Poll async backend job while queued/running
-  useEffect(() => {
-    if (standalone || !['queued', 'running'].includes(status)) return
-    pollRef.current = setInterval(async () => {
-      try {
-        const res = await request(`lectures/${paper.id}`)
-        if (res.status === 'ready' && res.lecture) {
-          clearInterval(pollRef.current)
-          setLecture(res.lecture)
-          setProgressPct(100)
-          setStage('Ready')
-          setStatus('ready')
-        } else if (res.status === 'error') {
-          clearInterval(pollRef.current)
-          setStatus('error')
-          setErrText(res.error || 'Lecture generation failed.')
-        } else {
-          setStatus(res.status || 'running')
-          setProgressPct(res.progress || 15)
-          setStage(res.stage || 'Building chapters…')
-        }
-      } catch {}
-    }, 900)
-    return () => clearInterval(pollRef.current)
-  }, [status, paper.id])
+  }, [paper.id])
 
   const chapters = lecture?.chapters || []
   const chapter = chapters[chIdx]
@@ -414,29 +319,8 @@ export default function LecturePlayer({ paper, notify }) {
     }
   }
 
-  if (status === 'loading' || status === 'queued' || status === 'running') {
-    return (
-      <div className="lx-gen-card">
-        <div className="lx-gen-icon"><Sparkles size={22} /></div>
-        <h2>Building your 10-minute deep lecture</h2>
-        <p>{stage || 'Parsing sections, equations, figures, and designing animated scenes…'}</p>
-        <div className="lx-gen-bar"><i style={{ width: `${Math.max(8, progressPct)}%` }} /></div>
-        <span className="lx-mono lx-gen-pct">{progressPct}%</span>
-      </div>
-    )
-  }
-
-  if (status === 'error' || !lecture || !chapter) {
-    return (
-      <div className="lx-gen-card">
-        <div className="lx-gen-icon err"><AlertTriangle size={22} /></div>
-        <h2>Could not generate deep lecture</h2>
-        <p>{errText || 'An unexpected error interrupted generation.'}</p>
-        <button className="action primary" onClick={() => startGeneration(true)}>
-          <RefreshCw size={15} /> Retry generation
-        </button>
-      </div>
-    )
+  if (!lecture || !chapter) {
+    return null
   }
 
   const totalElapsed = (chapter.startTime || 0) + chClock
@@ -541,6 +425,21 @@ export default function LecturePlayer({ paper, notify }) {
               <h2>{chapter.title}</h2>
             </div>
             <div className="row wrap">
+              {chapter.figureId && onOpenTab && (
+                <button className="action" onClick={() => { setPlaying(false); onOpenTab('figures', chapter.figureId) }}>
+                  Inspect figure
+                </button>
+              )}
+              {onOpenTab && (
+                <button className="action" onClick={() => { setPlaying(false); onOpenTab('mindmap') }}>
+                  Mind Map
+                </button>
+              )}
+              {onOpenTab && (
+                <button className="action" onClick={() => { setPlaying(false); onOpenTab('cheatsheet') }}>
+                  Cheat Sheet
+                </button>
+              )}
               <button className="action" disabled={exporting !== null} onClick={downloadVideo}>
                 <Download size={15} />
                 {exporting !== null ? `Exporting ${exporting}%…` : 'Download video'}
@@ -548,9 +447,11 @@ export default function LecturePlayer({ paper, notify }) {
               <a className="action" href={url(paper)} target="_blank" rel="noreferrer">
                 <FileText size={15} /> Original paper <ArrowUpRight size={14} />
               </a>
-              <button className="action" onClick={() => startGeneration(true)} title="Regenerate lecture">
-                <RefreshCw size={15} /> Rebuild
-              </button>
+              {onRebuild && (
+                <button className="action" onClick={onRebuild} title="Regenerate lecture">
+                  <RefreshCw size={15} /> Rebuild
+                </button>
+              )}
             </div>
           </div>
 

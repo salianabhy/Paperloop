@@ -945,7 +945,10 @@ def get_lecture(pid: str, user=Depends(current), db=Depends(database, scope="fun
     if not row:
         return {"status": "missing", "progress": 0, "stage": ""}
     if row["status"] == "ready" and row["lecture_json"]:
-        return {"status": "ready", "progress": 100, "stage": "Ready", "lecture": json.loads(row["lecture_json"])}
+        lec = json.loads(row["lecture_json"])
+        if "coverage" in lec and "cheatSheet" in lec and "mindMap" in lec:
+            return {"status": "ready", "progress": 100, "stage": "Ready", "lecture": lec}
+        return {"status": "missing", "progress": 0, "stage": ""}
     return {
         "status": row["status"],
         "progress": row["progress"] or 0,
@@ -965,7 +968,9 @@ def start_lecture(pid: str, body: LectureRequest = LectureRequest(), user=Depend
 
     existing = db.execute("SELECT status, progress, stage, lecture_json FROM lectures WHERE pid=?", (pid,)).fetchone()
     if existing and existing["status"] == "ready" and existing["lecture_json"] and not body.force:
-        return {"status": "ready", "progress": 100, "stage": "Ready", "lecture": json.loads(existing["lecture_json"])}
+        lec = json.loads(existing["lecture_json"])
+        if "coverage" in lec and "cheatSheet" in lec and "mindMap" in lec:
+            return {"status": "ready", "progress": 100, "stage": "Ready", "lecture": lec}
     if existing and existing["status"] == "running" and not body.force:
         return {"status": "running", "progress": existing["progress"] or 10, "stage": existing["stage"] or "Working"}
 

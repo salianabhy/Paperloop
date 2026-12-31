@@ -19,11 +19,68 @@ export async function exportReelWebm(paper, onProgress) {
   canvas.height = H
   const ctx = canvas.getContext('2d')
 
-  const stream = canvas.captureStream(FPS)
-  const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-    ? 'video/webm;codecs=vp9'
-    : 'video/webm'
-  const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3_200_000 })
+  const canvasStream = canvas.captureStream(FPS)
+  let audioCtx = null
+  let playChime = null
+  const tracks = [...canvasStream.getVideoTracks()]
+
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext
+    if (AudioCtx) {
+      audioCtx = new AudioCtx()
+      const dest = audioCtx.createMediaStreamDestination()
+      const master = audioCtx.createGain()
+      master.gain.value = 0.14
+      master.connect(dest)
+
+      // Gentle ambient chord pad so exported WebM has a clean audio track
+      const padFreqs = [220, 277.18, 329.63]
+      padFreqs.forEach((freq) => {
+        const osc = audioCtx.createOscillator()
+        const g = audioCtx.createGain()
+        osc.type = 'sine'
+        osc.frequency.value = freq
+        g.gain.value = 0.08
+        osc.connect(g)
+        g.connect(master)
+        osc.start()
+      })
+
+      playChime = (idx) => {
+        if (!audioCtx || audioCtx.state === 'closed') return
+        const now = audioCtx.currentTime
+        const notes = [440, 493.88, 523.25, 587.33, 659.25]
+        const freq = notes[idx % notes.length]
+        const osc = audioCtx.createOscillator()
+        const g = audioCtx.createGain()
+        osc.type = 'triangle'
+        osc.frequency.setValueAtTime(freq, now)
+        g.gain.setValueAtTime(0.001, now)
+        g.gain.exponentialRampToValueAtTime(0.28, now + 0.04)
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.45)
+        osc.connect(g)
+        g.connect(master)
+        osc.start(now)
+        osc.stop(now + 0.48)
+      }
+
+      tracks.push(...dest.stream.getAudioTracks())
+    }
+  } catch {
+    // Fallback to video-only stream if AudioContext is unavailable
+  }
+
+  const stream = new MediaStream(tracks)
+  const hasAudio = tracks.length > 1
+  const mimeCandidates = hasAudio
+    ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+    : ['video/webm;codecs=vp9', 'video/webm']
+  const mime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || 'video/webm'
+  const recorder = new MediaRecorder(stream, {
+    mimeType: mime,
+    videoBitsPerSecond: 3_200_000,
+    ...(hasAudio ? { audioBitsPerSecond: 96_000 } : {}),
+  })
   const chunks = []
   recorder.ondataavailable = (e) => {
     if (e.data && e.data.size > 0) chunks.push(e.data)
@@ -225,8 +282,17 @@ export async function exportReelWebm(paper, onProgress) {
   }
 
   return new Promise((resolve, reject) => {
-    recorder.onerror = () => reject(new Error('Could not record explainer video.'))
+    const closeAudio = () => {
+      if (audioCtx && audioCtx.state !== 'closed') {
+        audioCtx.close().catch(() => {})
+      }
+    }
+    recorder.onerror = () => {
+      closeAudio()
+      reject(new Error('Could not record explainer video.'))
+    }
     recorder.onstop = () => {
+      closeAudio()
       const blob = new Blob(chunks, { type: mime })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -239,8 +305,14 @@ export async function exportReelWebm(paper, onProgress) {
 
     recorder.start(250)
     const start = performance.now()
+    let lastSlideIdx = -1
     const tick = (now) => {
       const elapsed = (now - start) / 1000
+      const curSlideIdx = Math.min(slides.length - 1, Math.floor(elapsed / SEC_PER_SLIDE))
+      if (curSlideIdx !== lastSlideIdx) {
+        lastSlideIdx = curSlideIdx
+        playChime?.(curSlideIdx)
+      }
       drawFrame(Math.min(totalSec, elapsed))
       onProgress?.(Math.min(1, elapsed / totalSec))
       if (elapsed < totalSec) {
