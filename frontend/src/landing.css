@@ -667,11 +667,101 @@
 
 .lp-zz-visual {
   container-type: inline-size;
-  aspect-ratio: 16 / 10;
+  min-height: clamp(300px, 30vw, 380px);
   border-radius: 16px;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+
+.lp-zz-visual .dx-card {
+  max-width: 100%;
+  max-height: none;
+  flex: 1;
+  overflow: visible;
+  padding: 20px 22px;
+  gap: 14px;
+  border-radius: 16px;
+}
+
+.lp-zz-visual .dx-head {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 0;
+}
+
+.lp-zz-visual .dx-title {
+  font-size: clamp(15px, 3.6cqw, 19px);
+  line-height: 1.25;
+}
+
+.lp-zz-visual .dx-sub {
+  font-size: clamp(12px, 2.6cqw, 13px);
+  line-height: 1.4;
+  margin-top: 4px;
+}
+
+.lp-zz-visual .dx-badge {
+  font-size: 11px;
+  padding: 4px 10px;
+}
+
+.lp-zz-visual .dx-matrix {
+  gap: 8px;
+}
+
+.lp-zz-visual .dx-matrix-row {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.72fr) minmax(0, 0.6fr) minmax(0, 0.68fr);
+  gap: 8px;
+  padding: 9px 12px;
+  font-size: clamp(11.5px, 2.5cqw, 13px);
+  border-radius: 9px;
+}
+
+.lp-zz-visual .dx-matrix-head {
+  font-size: 10.5px;
+  padding-block: 0 2px;
+}
+
+.lp-zz-visual .dx-pill-val {
+  padding: 3px 8px;
+  font-size: clamp(11px, 2.4cqw, 12.5px);
+}
+
+.lp-zz-visual .dx-svg {
+  height: auto;
+  max-height: 260px;
+  min-height: 160px;
+}
+
+.lp-zz-visual .dx-foot {
+  margin-top: 0;
+  padding-top: 10px;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.lp-zz-visual .dx-slider-wrap {
+  font-size: 12px;
+  gap: 8px;
+}
+
+.lp-zz-visual .dx-slider {
+  width: clamp(90px, 28cqw, 130px);
+}
+
+.lp-zz-visual .dx-btn {
+  font-size: 12px;
+  padding: 6px 12px;
+  border-radius: 8px;
+}
+
+.lp-zz-visual .dx-hint {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.35;
 }
 
 .lp-metric-row {
@@ -1213,6 +1303,20 @@ button.lp-row:active {
   .lp-zz-card,
   .lp-zz-reverse {
     grid-template-columns: 1fr;
+    gap: 20px;
+    padding: 18px;
+  }
+  .lp-zz-visual {
+    min-height: auto;
+  }
+  .lp-zz-visual .dx-card {
+    padding: 16px;
+    gap: 14px;
+  }
+  .lp-zz-visual .dx-matrix-row {
+    padding: 9px 10px;
+    gap: 6px;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.7fr) minmax(0, 0.58fr) minmax(0, 0.68fr);
   }
   .lp-steps {
     grid-template-columns: 1fr;
@@ -1268,5 +1372,36 @@ button.lp-row:active {
   }
   .lp-window-link {
     display: none;
+  }
+  .lp-zz-card,
+  .lp-zz-reverse {
+    padding: 14px;
+    gap: 18px;
+    border-radius: 20px;
+  }
+  .lp-zz-copy {
+    padding: 4px 2px;
+    gap: 12px;
+  }
+  .lp-zz-visual .dx-card {
+    padding: 14px 12px;
+    border-radius: 14px;
+  }
+  .lp-zz-visual .dx-title {
+    font-size: 14.5px;
+  }
+  .lp-zz-visual .dx-sub {
+    font-size: 12px;
+  }
+  .lp-zz-visual .dx-matrix-row {
+    font-size: 11px;
+    padding: 8px 8px;
+    gap: 4px;
+  }
+  .lp-zz-visual .dx-matrix-head {
+    font-size: 9.5px;
+  }
+  .lp-zz-visual .dx-svg {
+    min-height: 150px;
   }
 }
