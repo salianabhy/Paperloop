@@ -38,12 +38,12 @@ const TEAM = [
   },
   {
     index: '04',
-    name: 'Asmit Chaterjee',
+    name: 'Asmit Chatterjee',
     role: 'Co-founder · AI/ML · Backend',
     bio: 'Architects Paperloop’s backend infrastructure, database systems, authentication, AI/ML integration, and development of the research-to-understanding experience.',
     tags: ['Backend APIs', 'Database Architecture', 'AI / ML'],
     image: asmitImg,
-    alt: 'Portrait of Asmit Chaterjee, Co-founder, AI/ML and Backend at Paperloop',
+    alt: 'Portrait of Asmit Chatterjee, Co-founder, AI/ML and Backend at Paperloop',
     objectPosition: '50% 38%',
   },
 ]
