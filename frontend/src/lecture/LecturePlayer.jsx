@@ -283,15 +283,29 @@ export default function LecturePlayer({
   }, [playing, sound, chIdx, speed, voiceName, chapter, synth, useHdTts, hdTtsAvailable, paper.id, chapters])
 
   useEffect(() => {
-    const onFs = () => setFull(Boolean(document.fullscreenElement))
+    const onFs = () => {
+      const active = Boolean(document.fullscreenElement)
+      setFull(active)
+      if (!active) {
+        try {
+          window.screen?.orientation?.unlock?.()
+        } catch {}
+      }
+    }
     document.addEventListener('fullscreenchange', onFs)
     return () => document.removeEventListener('fullscreenchange', onFs)
   }, [])
 
   const toggleFull = async () => {
     try {
-      if (document.fullscreenElement) await document.exitFullscreen()
-      else await boxRef.current?.requestFullscreen?.()
+      if (document.fullscreenElement) {
+        await document.exitFullscreen()
+      } else {
+        await boxRef.current?.requestFullscreen?.()
+        try {
+          await window.screen?.orientation?.lock?.('landscape')
+        } catch {}
+      }
     } catch {
       setFull((v) => !v)
     }
