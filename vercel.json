@@ -4,7 +4,11 @@
   "outputDirectory": "frontend/dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|manifest\\.webmanifest$|sw\\.js$).*)",
+      "source": "/p/:id",
+      "destination": "/p/:id/index.html"
+    },
+    {
+      "source": "/((?!assets/|og/|p/|manifest\\.webmanifest$|sw\\.js$).*)",
       "destination": "/index.html"
     }
   ]

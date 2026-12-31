@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/generate-og-pages.mjs",
     "test:e2e": "cd .. && python3 -m tests.browser"
   },
   "dependencies": {

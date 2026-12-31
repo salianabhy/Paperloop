@@ -928,9 +928,9 @@ function Share() {
   }
   return (
     <Modal title="Share paper" close={() => show('')}>
-      {!standalone && !p.private && (
+      {!p.private && (
         <img
-          src={`/api/og/${p.id}.png`}
+          src={standalone ? `/og/${p.id}.png` : `/api/og/${p.id}.png`}
           alt={`${p.short} social preview card`}
           style={{ width: '100%', borderRadius: 12, border: '1px solid #e5e5e5', marginBottom: 10 }}
         />
