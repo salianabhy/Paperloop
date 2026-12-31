@@ -68,6 +68,11 @@ def setup():
         CREATE TABLE IF NOT EXISTS lectures (
           pid TEXT PRIMARY KEY, uid INTEGER, status TEXT, progress INTEGER DEFAULT 0,
           stage TEXT, error TEXT, lecture_json TEXT, updated REAL);
+        CREATE TABLE IF NOT EXISTS paper_code_cache (
+          pid TEXT, kind TEXT, item_id TEXT, level TEXT,
+          payload TEXT, verification_status TEXT, tokens_used INTEGER DEFAULT 0,
+          cost_usd REAL DEFAULT 0.0, updated REAL,
+          PRIMARY KEY (pid, kind, item_id, level));
         """)
     db.close()
 
@@ -986,7 +991,146 @@ def clear_lecture(pid: str, user=Depends(current), db=Depends(database, scope="f
     if not is_public:
         paper_for(pid, db, user)
     db.execute("DELETE FROM lectures WHERE pid=?", (pid,))
+    db.execute("DELETE FROM paper_code_cache WHERE pid=?", (pid,))
     return {"ok": True}
+
+
+# ── Paper-to-Code Learning Environment (reuses PaperKnowledge + isolated sandbox) ──
+
+def _get_or_build_knowledge(pid: str, user: dict, db) -> dict:
+    is_public = pid in PAPERS
+    if not is_public:
+        paper_for(pid, db, user)
+    row = db.execute("SELECT status, lecture_json FROM lectures WHERE pid=?", (pid,)).fetchone()
+    if row and row["status"] == "ready" and row["lecture_json"]:
+        lec = json.loads(row["lecture_json"])
+        if "coverage" in lec and "cheatSheet" in lec and "mindMap" in lec:
+            return lec
+
+    raw_pdf = None
+    if is_public:
+        paper_dict = dict(PAPERS[pid])
+        extra_notes = cached(paper_dict)
+        if extra_notes:
+            paper_dict["notes"] = list(paper_dict.get("notes") or []) + extra_notes
+    else:
+        up = db.execute("SELECT data, pdf FROM uploads WHERE uid=? AND id=?", (user["id"], pid)).fetchone()
+        if not up:
+            raise HTTPException(404, "Paper not found.")
+        paper_dict = json.loads(up["data"])
+        raw_pdf = up["pdf"]
+
+    struct = parse_paper_structure(raw_pdf=raw_pdf, title=paper_dict.get("title", ""), paper_dict=paper_dict)
+    lec = build_deep_lecture(pid, struct, paper_meta=paper_dict, use_llm=False)
+    _set_lecture_state(pid, user["id"], "ready", 100, "Ready", "", lec)
+    return lec
+
+
+class CodeGenRequest(BaseModel):
+    kind: str = "equation"  # equation | architecture | notebook | reproduce
+    itemId: str = ""
+    level: str = "intermediate"
+    force: bool = False
+
+
+class SandboxRunRequest(BaseModel):
+    code: str
+    params: dict = {}
+
+
+@app.get("/api/code/{pid}/bundle")
+def get_code_bundle(pid: str, level: str = "intermediate", user=Depends(current), db=Depends(database, scope="function")):
+    from .paper_to_code import (
+        VALID_LEVELS,
+        _architecture_components,
+        build_reproduction_guide,
+    )
+
+    lvl = level if level in VALID_LEVELS else "intermediate"
+    lec = _get_or_build_knowledge(pid, user, db)
+    comps = _architecture_components(lec)
+    repro = build_reproduction_guide(lec, lvl)
+    usage_row = db.execute(
+        "SELECT COALESCE(SUM(tokens_used), 0) AS toks, COALESCE(SUM(cost_usd), 0.0) AS cost FROM paper_code_cache WHERE pid=?",
+        (pid,),
+    ).fetchone()
+    return {
+        "paperId": pid,
+        "title": lec.get("title"),
+        "domain": lec.get("domain"),
+        "equations": lec.get("equations") or [],
+        "components": comps,
+        "algorithms": lec.get("algorithms") or [],
+        "reproduction": repro,
+        "aiMode": (lec.get("verification") or {}).get("aiMode", "Deterministic Source Extraction"),
+        "tokensUsed": int(usage_row["toks"]) if usage_row else 0,
+        "estimatedCostUsd": round(float(usage_row["cost"]), 6) if usage_row else 0.0,
+    }
+
+
+@app.post("/api/code/{pid}/generate")
+def generate_paper_code(pid: str, body: CodeGenRequest, user=Depends(current), db=Depends(database, scope="function")):
+    from .paper_to_code import (
+        VALID_LEVELS,
+        build_algorithm_notebook,
+        build_architecture_code,
+        build_equation_code,
+        build_reproduction_guide,
+    )
+
+    lvl = body.level if body.level in VALID_LEVELS else "intermediate"
+    kind = body.kind if body.kind in ("equation", "architecture", "notebook", "reproduce") else "equation"
+    item_id = body.itemId or "default"
+
+    if not body.force:
+        row = db.execute(
+            "SELECT payload FROM paper_code_cache WHERE pid=? AND kind=? AND item_id=? AND level=?",
+            (pid, kind, item_id, lvl),
+        ).fetchone()
+        if row and row["payload"]:
+            return {"cached": True, **json.loads(row["payload"])}
+
+    _rate_limit(user["id"], "paper_code", limit=30, window=60.0)
+    lec = _get_or_build_knowledge(pid, user, db)
+
+    if kind == "equation":
+        out = build_equation_code(lec, item_id if item_id != "default" else None, lvl, use_llm=llm_enabled())
+    elif kind == "architecture":
+        out = build_architecture_code(lec, item_id if item_id != "default" else None, lvl)
+    elif kind == "notebook":
+        out = build_algorithm_notebook(lec, item_id if item_id != "default" else None, lvl)
+    else:
+        out = build_reproduction_guide(lec, lvl)
+
+    db.execute(
+        """INSERT INTO paper_code_cache (pid, kind, item_id, level, payload, verification_status, tokens_used, cost_usd, updated)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(pid, kind, item_id, level) DO UPDATE SET
+             payload=excluded.payload, verification_status=excluded.verification_status,
+             tokens_used=excluded.tokens_used, cost_usd=excluded.cost_usd, updated=excluded.updated""",
+        (
+            pid,
+            kind,
+            item_id,
+            lvl,
+            json.dumps(out),
+            out.get("verificationStatus", "syntax_checked"),
+            int(out.get("tokensUsed") or 0),
+            float(out.get("estimatedCostUsd") or 0.0),
+            time.time(),
+        ),
+    )
+    return {"cached": False, **out}
+
+
+@app.post("/api/code/run")
+def run_code_sandbox(body: SandboxRunRequest, user=Depends(current)):
+    from .paper_to_code import run_sandboxed_python
+
+    _rate_limit(user["id"], "sandbox_run", limit=30, window=60.0)
+    if len(body.code or "") > 25000:
+        raise HTTPException(400, "Code exceeds maximum sandbox size (25 KB).")
+    return run_sandboxed_python(body.code, body.params)
 
 
 app.mount(

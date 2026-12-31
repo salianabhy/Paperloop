@@ -63,6 +63,7 @@ import { CuratedScene } from './diagrams/CuratedScenes'
 import ScrollFeed from './ScrollFeed'
 import Landing from './Landing'
 import PaperWorkspace from './lecture/PaperWorkspace'
+import Paper2CodeWorkspace from './code/Paper2CodeWorkspace'
 import { exportReelWebm } from './recorder'
 import Player from './Player'
 import { getInitialTheme, applyTheme } from './theme'
@@ -255,7 +256,9 @@ function App() {
   }
   const timeout = useRef(),
     sync = useRef(false),
-    [busy, working] = useState(false)
+    [busy, working] = useState(false),
+    [codeContext, setCodeContext] = useState(null),
+    [askPrompt, setAskPrompt] = useState('')
   const notify = (s) => {
     msg(s)
     clearTimeout(timeout.current)
@@ -342,7 +345,13 @@ function App() {
     if (!opts.keep) choose('For you')
     if (paper.private && dest === 'Discover' && !paper.slides?.length) dest = 'Research AI'
     if (paper.private && dest === 'Community') paper = papers[0]
-    if (dest === 'Paper2Build') changeLevel(opts.level ?? 0)
+    if (dest === 'Paper2Build') {
+      changeLevel(opts.level ?? 0)
+      setCodeContext(opts.codeContext || null)
+    }
+    if (dest === 'Research AI' && opts.askPrompt) {
+      setAskPrompt(opts.askPrompt)
+    }
     setPid(paper.id)
     setPage(dest)
     shouldStart(!!opts.play)
@@ -416,6 +425,10 @@ function App() {
     markMastered,
     prefillArxiv,
     setPrefillArxiv,
+    codeContext,
+    setCodeContext,
+    askPrompt,
+    setAskPrompt,
     posts: [...state.posts, ...examples],
   }
   if (page === 'Landing') {
@@ -548,8 +561,12 @@ function App() {
               key={p.id}
               paper={p}
               notify={notify}
-              onAskAI={(paper) => go('Research AI', paper)}
-              onBuild={(paper) => go('Paper2Build', paper)}
+              onAskAI={(paper, promptText) =>
+                go('Research AI', paper, promptText ? { askPrompt: promptText } : {})
+              }
+              onBuild={(paper, ctx) =>
+                go('Paper2Build', paper, ctx ? { codeContext: ctx } : {})
+              }
             />
           ) : page === 'Research AI' ? (
             <Study key={p.id} />
@@ -1107,7 +1124,7 @@ function Compare() {
   )
 }
 function Study() {
-  const { p: base, go, state, show } = useApp()
+  const { p: base, go, state, show, askPrompt, setAskPrompt } = useApp()
   const [extra, addNotes] = useState([])
   useEffect(() => {
     let active = true
@@ -1130,6 +1147,12 @@ function Study() {
     [summary, summarize] = useState(null),
     [error, err] = useState('')
   const depths = ['Beginner', 'Intermediate', 'Research']
+  useEffect(() => {
+    if (askPrompt) {
+      ask(askPrompt)
+      setAskPrompt('')
+    }
+  }, [askPrompt])
   const picks = p.private
     ? Array.from({ length: p.summaryCount }, (_, i) => i)
     : [
@@ -1325,10 +1348,14 @@ function Study() {
   )
 }
 function Build() {
-  const { p, data, level, setLevel, update, notify, shareProject, state, show, busy } = useApp(),
+  const { p, data, level, setLevel, update, notify, shareProject, state, show, busy, go, codeContext } = useApp(),
+    [buildTab, setBuildTab] = useState('studio'),
     [generated, save] = useState({}),
     [waiting, wait] = useState(false),
     [err, error] = useState('')
+  useEffect(() => {
+    if (codeContext) setBuildTab('studio')
+  }, [codeContext])
   const key = p.id + '-' + level,
     project = data.projects[key],
     plan = project?.plan || generated[level] || planFor(p, level),
@@ -1366,6 +1393,33 @@ function Build() {
   return (
     <>
       <Selector />
+      <div className="pw-tabs" style={{ marginBottom: 14 }}>
+        <button
+          type="button"
+          className={buildTab === 'studio' ? 'active' : ''}
+          onClick={() => setBuildTab('studio')}
+        >
+          Paper-to-Code Studio
+        </button>
+        <button
+          type="button"
+          className={buildTab === 'roadmap' ? 'active' : ''}
+          onClick={() => setBuildTab('roadmap')}
+        >
+          Project Roadmap &amp; Milestones
+        </button>
+      </div>
+      {buildTab === 'studio' ? (
+        <Paper2CodeWorkspace
+          key={p.id}
+          paper={p}
+          initialContext={codeContext}
+          notify={notify}
+          onAskAI={(paper, promptText) =>
+            go('Research AI', paper, { askPrompt: promptText })
+          }
+        />
+      ) : (
       <div className="buildGrid">
         <section>
           <h2>Choose a project</h2>
@@ -1479,6 +1533,7 @@ function Build() {
           {err && <p className="error">{err}</p>}
         </section>
       </div>
+      )}
     </>
   )
 }

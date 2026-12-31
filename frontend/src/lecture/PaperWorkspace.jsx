@@ -195,6 +195,12 @@ export default function PaperWorkspace({ paper, notify, onAskAI, onBuild }) {
           <button type="button" className="action" onClick={() => onAskAI?.(paper)}>
             <Sparkles size={14} /> Research AI
           </button>
+          <button type="button" className="action" onClick={() => onBuild?.(paper, { kind: 'notebook' })}>
+            Generate Notebook
+          </button>
+          <button type="button" className="action" onClick={() => onBuild?.(paper, { kind: 'reproduce' })}>
+            Reproduce Experiment
+          </button>
           <button type="button" className="action" onClick={() => onBuild?.(paper)}>
             <Blocks size={14} /> Paper2Build
           </button>
@@ -300,8 +306,12 @@ export default function PaperWorkspace({ paper, notify, onAskAI, onBuild }) {
           setChIdx={setActiveChIdx}
           notify={notify}
           onRebuild={() => startGeneration(true)}
-          onOpenTab={(tab, figId) => {
-            if (figId) setActiveFigureId(figId)
+          onOpenTab={(tab, figIdOrCtx) => {
+            if (tab === 'code') {
+              onBuild?.(paper, typeof figIdOrCtx === 'object' ? figIdOrCtx : { kind: 'equation' })
+              return
+            }
+            if (figIdOrCtx) setActiveFigureId(figIdOrCtx)
             setSubTab(tab)
           }}
         />
@@ -314,6 +324,7 @@ export default function PaperWorkspace({ paper, notify, onAskAI, onBuild }) {
           knowledge={knowledge}
           initialFigureId={activeFigureId}
           onJumpChapter={jumpToChapterId}
+          onExploreCode={(ctx) => onBuild?.(paper, ctx)}
         />
       )}
 
@@ -329,7 +340,12 @@ export default function PaperWorkspace({ paper, notify, onAskAI, onBuild }) {
 
       {/* Mode 5: Research Cheat Sheet */}
       {subTab === 'cheatsheet' && (
-        <CheatSheetView paper={paper} knowledge={knowledge} notify={notify} />
+        <CheatSheetView
+          paper={paper}
+          knowledge={knowledge}
+          notify={notify}
+          onOpenCode={(ctx) => onBuild?.(paper, ctx)}
+        />
       )}
 
       {/* Mode 6: Original Paper Viewer */}

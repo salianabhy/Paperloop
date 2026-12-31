@@ -483,7 +483,7 @@ function MechanismStepperScene({ scene, progress, paper }) {
 }
 
 // 6. 3B1B-style Mathematical Equation + Matrix Tensor Transform + 3-Level Walkthrough
-function EquationWalkthroughScene({ scene, progress, paper }) {
+function EquationWalkthroughScene({ scene, progress, paper, onViewCode }) {
   const [temp, setTemp] = useState(0.7)
   const [mathLevel, setMathLevel] = useState('beginner')
   const details = scene.variableDetails || (scene.variables || ['x', 'θ', 'y']).map((v) => ({ symbol: v, meaning: 'paper variable' }))
@@ -516,6 +516,15 @@ function EquationWalkthroughScene({ scene, progress, paper }) {
           <span className={scene.reported ? 'lx-pill-green' : 'lx-badge-warn'}>
             {scene.reported ? 'From PDF' : 'Conceptual form'}
           </span>
+          {onViewCode && (
+            <button
+              type="button"
+              className="lx-chip-btn"
+              onClick={() => onViewCode({ kind: 'equation', level: mathLevel })}
+            >
+              View Code
+            </button>
+          )}
         </div>
       </div>
       <div className="lx-eq-box">
@@ -773,7 +782,7 @@ function TradeoffMatrixScene({ scene, paper }) {
   )
 }
 
-export default function LectureScene({ scene, progress = 0.5, paper }) {
+export default function LectureScene({ scene, progress = 0.5, paper, onViewCode }) {
   if (!scene) return null
   switch (scene.type) {
     case 'title_hook': return <TitleHookScene scene={scene} progress={progress} paper={paper} />
@@ -781,7 +790,7 @@ export default function LectureScene({ scene, progress = 0.5, paper }) {
     case 'comparison_split': return <ComparisonSplitScene scene={scene} progress={progress} paper={paper} />
     case 'architecture_flow': return <ArchitectureFlowScene scene={scene} progress={progress} paper={paper} />
     case 'mechanism_stepper': return <MechanismStepperScene scene={scene} progress={progress} paper={paper} />
-    case 'equation_walkthrough': return <EquationWalkthroughScene scene={scene} progress={progress} paper={paper} />
+    case 'equation_walkthrough': return <EquationWalkthroughScene scene={scene} progress={progress} paper={paper} onViewCode={onViewCode} />
     case 'parameter_explorer': return <ParameterExplorerScene scene={scene} paper={paper} />
     case 'pipeline_timeline': return <PipelineTimelineScene scene={scene} progress={progress} paper={paper} />
     case 'benchmark_chart': return <BenchmarkChartScene scene={scene} progress={progress} paper={paper} />

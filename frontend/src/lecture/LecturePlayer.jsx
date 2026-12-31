@@ -331,7 +331,16 @@ export default function LecturePlayer({
       <div className="lx-main">
         {/* Video viewport */}
         <div ref={boxRef} className={`lx-player ${full ? 'is-full' : ''}`}>
-          <LectureScene scene={chapter.scene} progress={chProgress} paper={paper} key={chapter.id} />
+          <LectureScene
+            scene={chapter.scene}
+            progress={chProgress}
+            paper={paper}
+            key={chapter.id}
+            onViewCode={(ctx) => {
+              setPlaying(false)
+              onOpenTab?.('code', ctx)
+            }}
+          />
 
           {cc && (liveLine || chapter.narration) && (
             <div className="lx-caption-overlay">
@@ -433,6 +442,19 @@ export default function LecturePlayer({
               {onOpenTab && (
                 <button className="action" onClick={() => { setPlaying(false); onOpenTab('mindmap') }}>
                   Mind Map
+                </button>
+              )}
+              {onOpenTab && (
+                <button
+                  className="action"
+                  onClick={() => {
+                    setPlaying(false)
+                    onOpenTab('code', {
+                      kind: chapter.scene?.type === 'architecture_flow' ? 'architecture' : 'equation',
+                    })
+                  }}
+                >
+                  View Corresponding Code
                 </button>
               )}
               {onOpenTab && (

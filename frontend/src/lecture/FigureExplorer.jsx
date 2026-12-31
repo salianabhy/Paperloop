@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { ZoomIn, ZoomOut, RotateCcw, ArrowUpRight, Play, Pause, Layers } from 'lucide-react'
 import { url } from '../data'
 
-export default function FigureExplorer({ paper, knowledge, initialFigureId, onJumpChapter }) {
+export default function FigureExplorer({ paper, knowledge, initialFigureId, onJumpChapter, onExploreCode }) {
   const figures = knowledge?.figures || []
   const [selectedIdx, setSelectedIdx] = useState(0)
   const [mode, setMode] = useState('reconstruct') // original | reconstruct | step | interactive
@@ -78,6 +78,11 @@ export default function FigureExplorer({ paper, knowledge, initialFigureId, onJu
           <p>{fig.caption}</p>
         </div>
         <div className="fe-modes" role="tablist" aria-label="Figure viewing mode">
+          {onExploreCode && (
+            <button type="button" onClick={() => onExploreCode({ kind: 'architecture', itemId: 'default' })}>
+              Explore Implementation
+            </button>
+          )}
           {[
             ['original', 'A. Original Figure'],
             ['reconstruct', 'B. Animated Reconstruction'],

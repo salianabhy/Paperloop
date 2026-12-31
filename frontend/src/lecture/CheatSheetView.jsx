@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Copy, Check, Download, Printer, ArrowUpRight } from 'lucide-react'
 import { url } from '../data'
 
-export default function CheatSheetView({ paper, knowledge, notify }) {
+export default function CheatSheetView({ paper, knowledge, notify, onOpenCode }) {
   const cs = knowledge?.cheatSheet
   const [mode, setMode] = useState('quick') // quick | detailed
   const [copiedKey, setCopiedKey] = useState('')
@@ -125,7 +125,18 @@ export default function CheatSheetView({ paper, knowledge, notify }) {
                 <div key={i} className="cs-formula-row">
                   <div className="row between wrap">
                     <strong className="lx-mono">Eq. ({f.number}): {f.expression}</strong>
-                    <a className="cite" href={url(paper, f.page)} target="_blank" rel="noreferrer">p. {f.page} <ArrowUpRight size={12} /></a>
+                    <div className="row gap">
+                      {onOpenCode && (
+                        <button
+                          type="button"
+                          className="cs-copy"
+                          onClick={() => onOpenCode({ kind: 'equation', itemId: f.id || 'default' })}
+                        >
+                          View Code
+                        </button>
+                      )}
+                      <a className="cite" href={url(paper, f.page)} target="_blank" rel="noreferrer">p. {f.page} <ArrowUpRight size={12} /></a>
+                    </div>
                   </div>
                   <p>{f.intuition}</p>
                 </div>
