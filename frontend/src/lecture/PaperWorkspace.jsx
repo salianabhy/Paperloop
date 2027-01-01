@@ -226,9 +226,16 @@ export default function PaperWorkspace({ paper, notify, onAskAI, onBuild }) {
                 </button>
               </div>
             </div>
-            <div className="pw-mode-banner">
-              <strong>Extraction & AI Mode:</strong> {ver.aiMode} · Extractor: <span className="lx-mono">{ver.extractor}</span>
-              {ver.needsOcr && ' · Scanned PDF requires OCR'}
+            <div className="pw-mode-pills">
+              <span className="pw-mode-banner">
+                <strong>AI Mode:</strong> {ver.aiMode}
+              </span>
+              <span className="pw-mode-banner">
+                <strong>Extractor:</strong> <span className="lx-mono">{ver.extractor}</span>
+              </span>
+              {ver.needsOcr && (
+                <span className="pw-mode-banner">Scanned PDF requires OCR</span>
+              )}
             </div>
           </div>
 

@@ -752,7 +752,8 @@ html[data-theme='dark'] .lx-gen-bar { background: #26262a; }
 .pw-hero-card, .pw-cov-card { background: #ffffff; border: 1px solid #e5e5e5; border-radius: 16px; padding: 20px 22px; color: #141414; }
 .pw-hero-card h2 { margin: 8px 0 6px; font-size: 22px; line-height: 1.25; color: #141414; }
 .pw-hero-card p { margin: 0 0 12px; color: #525252; font-size: 14px; line-height: 1.6; }
-.pw-mode-banner { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 103, 25, 0.1); color: #c2410c; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; max-width: 100%; }
+.pw-mode-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.pw-mode-banner { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 103, 25, 0.1); color: #c2410c; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; max-width: 100%; }
 .pw-cov-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .pw-cov-top h3 { margin: 0; font-size: 16px; color: #141414; }
 .pw-cov-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -809,7 +810,8 @@ html[data-theme='dark'] .lx-gen-bar { background: #26262a; }
 /* ---------- Mind Map (.mm-*) ---------- */
 .mm-shell { background: #ffffff; border: 1px solid #e5e5e5; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; color: #141414; }
 .mm-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.mm-search { padding: 7px 14px; border-radius: 999px !important; border: 1px solid #d4d4d4 !important; background: #ffffff !important; color: #141414 !important; font-size: 13px; min-width: 210px; box-shadow: none !important; outline: none !important; appearance: none; }
+.mm-search { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px !important; border: 1px solid #d4d4d4 !important; background: #ffffff !important; color: #141414 !important; font-size: 13px; min-width: 210px; box-shadow: none !important; outline: none !important; }
+.mm-search input { border: 0 !important; background: transparent !important; outline: none !important; box-shadow: none !important; padding: 0 !important; width: 100%; font-size: 13px; color: inherit; }
 .mm-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .mm-actions button { padding: 6px 11px; border-radius: 999px; border: 1px solid #d4d4d4; background: #f5f5f5 !important; color: #141414 !important; font-size: 12px; font-weight: 600; cursor: pointer; }
 .mm-actions button.active { background: #ff6719 !important; color: #ffffff !important; border-color: #ff6719 !important; }

@@ -601,6 +601,33 @@ def _architecture_components(knowledge: dict[str, Any]) -> list[dict[str, Any]]:
     return comps
 
 
+def _build_consistency_checks(knowledge: dict[str, Any]) -> list[dict[str, str]]:
+    cs = knowledge.get("cheatSheet") or {}
+    raw_nums = cs.get("importantNumbers")
+    nums = raw_nums.get("items", []) if isinstance(raw_nums, dict) else (raw_nums or [])
+    checks: list[dict[str, str]] = []
+    for n in nums[:4]:
+        if isinstance(n, dict) and n.get("value"):
+            checks.append({
+                "label": str(n.get("context") or "Paper metric")[:60],
+                "value": str(n.get("value")),
+                "status": "Author-reported",
+            })
+    for b in (knowledge.get("baselines") or [])[:2]:
+        if isinstance(b, dict) and b.get("metric"):
+            checks.append({
+                "label": str(b.get("name") or "Benchmark")[:48],
+                "value": str(b.get("metric")),
+                "status": "Author-reported",
+            })
+    checks.append({
+        "label": "Sandbox toy tensor dims (N=4..8, D=4..16)",
+        "value": "Scaled for <100ms CPU execution",
+        "status": "Illustrative sandbox input",
+    })
+    return checks
+
+
 def build_architecture_code(knowledge: dict[str, Any], comp_id: str | None = None, level: str = "intermediate") -> dict[str, Any]:
     comps = _architecture_components(knowledge)
     selected = next((c for c in comps if c["id"] == comp_id), comps[0])
@@ -715,6 +742,7 @@ emit_result({{
         ],
         "sandboxResult": sandbox_res,
         "verificationStatus": "tested" if sandbox_res["ok"] else "syntax_checked",
+        "consistencyChecks": _build_consistency_checks(knowledge),
         "provenanceNote": "Generated modular architecture scaffold based on PaperKnowledge (not the authors' official code).",
         "sourcePage": selected.get("page", 1),
     }
@@ -786,6 +814,7 @@ def build_equation_code(
         "levelNote": bundle["levelNote"],
         "sandboxResult": sandbox_res,
         "verificationStatus": "tested" if sandbox_res["ok"] else "syntax_checked",
+        "consistencyChecks": _build_consistency_checks(knowledge),
         "provenanceNote": "Educational implementation synthesized from extracted equation (not official author code).",
         "sourcePage": eq.get("page", 1),
         "tokensUsed": tokens_used,

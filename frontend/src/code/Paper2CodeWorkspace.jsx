@@ -18,8 +18,8 @@ import { request, standalone, url } from '../data'
 import {
   buildStandaloneBundle,
   buildStandaloneCodeItem,
-  runStandaloneEvaluator,
 } from './clientPaperToCode'
+import { runInBrowserPython } from './pyodideRunner'
 import './code.css'
 
 const LEVELS = [
@@ -146,7 +146,7 @@ export default function Paper2CodeWorkspace({ paper, initialContext = null, onAs
     setRunning(true)
     try {
       if (standalone) {
-        const res = runStandaloneEvaluator(editedCode, pVals)
+        const res = await runInBrowserPython(editedCode, pVals)
         setSandboxOut(res)
       } else {
         const res = await request('code/run', 'POST', { code: editedCode, params: pVals })
@@ -659,8 +659,22 @@ export default function Paper2CodeWorkspace({ paper, initialContext = null, onAs
                 </div>
               )}
 
+              {activeData?.consistencyChecks?.length > 0 && (
+                <>
+                  <div className="p2c-group-title">Verified vs. Illustrative Consistency</div>
+                  <div className="p2c-checklist">
+                    {activeData.consistencyChecks.map((ck, i) => (
+                      <div key={i} className="p2c-check-row">
+                        <span>{ck.label}: <code className="lx-mono">{ck.value}</code></span>
+                        <span className={`p2c-tag ${ck.status.split(' ')[0]}`}>{ck.status}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
               <div className="p2c-group-title">
-                Output Console {sandboxOut?.executionMs != null ? `(${sandboxOut.executionMs} ms)` : ''}
+                Output Console {sandboxOut?.executionMs != null ? `(${sandboxOut.executionMs} ms${sandboxOut.runner ? ` · ${sandboxOut.runner}` : ''})` : ''}
               </div>
               <pre className={`p2c-console ${sandboxOut && !sandboxOut.ok ? 'err' : ''}`}>
                 {sandboxOut

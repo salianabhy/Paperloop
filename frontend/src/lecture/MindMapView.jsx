@@ -37,7 +37,7 @@ export default function MindMapView({ paper, knowledge, onJumpTimestamp, onAskAI
     const cx = 560
     const cy = 340
     const nodes = [{ ...mm.center, x: cx, y: cy, isRoot: true }]
-    const edges = []
+    const rawEdges = []
 
     const bCount = Math.max(1, branches.length)
     branches.forEach((b, bi) => {
@@ -45,19 +45,51 @@ export default function MindMapView({ paper, knowledge, onJumpTimestamp, onAskAI
       const bx = cx + Math.cos(ang) * 265
       const by = cy + Math.sin(ang) * 225
       nodes.push({ ...b, x: bx, y: by, isBranch: true })
-      edges.push({ from: mm.center.id, to: b.id, x1: cx, y1: cy, x2: bx, y2: by, color: b.color })
+      rawEdges.push({ from: mm.center.id, to: b.id, color: b.color })
 
       const showKids = viewMode === 'detailed' && expanded.has(b.id)
       const kids = showKids ? b.children || [] : []
       kids.forEach((k, ki) => {
-        const spread = (ki - (kids.length - 1) / 2) * 0.62
+        const spread = (ki - (kids.length - 1) / 2) * 0.65
         const ka = ang + spread
-        const kx = bx + Math.cos(ka) * 160
-        const ky = by + Math.sin(ka) * 125
+        const kx = bx + Math.cos(ka) * 185
+        const ky = by + Math.sin(ka) * 145
         nodes.push({ ...k, x: kx, y: ky, isLeaf: true, parentId: b.id })
-        edges.push({ from: b.id, to: k.id, x1: bx, y1: by, x2: kx, y2: ky, color: k.color || b.color })
+        rawEdges.push({ from: b.id, to: k.id, color: k.color || b.color })
       })
     })
+
+    // Iterative bounding-box repulsion pass so expanded pills never overlap
+    for (let iter = 0; iter < 28; iter++) {
+      for (let i = 1; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          const a = nodes[i]
+          const b = nodes[j]
+          const minW = a.isBranch || b.isBranch ? 176 : 158
+          const minH = 46
+          const dx = b.x - a.x
+          const dy = b.y - a.y
+          if (Math.abs(dx) < minW && Math.abs(dy) < minH) {
+            const pushX = (minW - Math.abs(dx)) * 0.35 * (dx >= 0 ? 1 : -1)
+            const pushY = (minH - Math.abs(dy)) * 0.45 * (dy >= 0 ? 1 : -1)
+            a.x -= pushX
+            b.x += pushX
+            a.y -= pushY
+            b.y += pushY
+          }
+        }
+      }
+    }
+
+    const byId = Object.fromEntries(nodes.map((n) => [n.id, n]))
+    const edges = rawEdges
+      .map((e) => {
+        const src = byId[e.from]
+        const dst = byId[e.to]
+        return src && dst ? { ...e, x1: src.x, y1: src.y, x2: dst.x, y2: dst.y } : null
+      })
+      .filter(Boolean)
+
     return { nodes, edges }
   }, [mm, branches, expanded, viewMode])
 

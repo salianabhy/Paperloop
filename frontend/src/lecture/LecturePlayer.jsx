@@ -320,11 +320,23 @@ export default function LecturePlayer({
         slides: lecture.chapters.slice(0, 12).map((ch) => ({
           heading: ch.title,
           caption: ch.narration.slice(0, 140),
+          narration: ch.narration,
           diagram: [ch.category, ch.scene?.type?.replace('_', ' ') || 'concept', `p. ${ch.sources?.[0]?.page || 1}`],
           scene: ch.scene,
         })),
       }
-      await exportReelWebm(pseudo, (pct) => setExporting(Math.round(pct * 100)))
+      const ttsFetcher =
+        !standalone && hdTtsAvailable
+          ? async (slide) => {
+              const res = await fetch('/api/tts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: (slide.narration || slide.caption || '').slice(0, 260), paper_id: paper.id }),
+              })
+              return res.ok ? await res.arrayBuffer() : null
+            }
+          : null
+      await exportReelWebm(pseudo, (pct) => setExporting(Math.round(pct * 100)), { ttsFetcher })
       notify?.('Full 12-chapter lecture video exported as .webm!')
     } catch (e) {
       notify?.(e.message || 'Could not export video.')

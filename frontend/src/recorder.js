@@ -1,7 +1,7 @@
 // Self-contained browser reel recorder (.webm) with subtle Paperloop watermark.
 // Renders clean 1280×720 animated slides directly onto an offscreen canvas — zero permissions needed!
 
-export async function exportReelWebm(paper, onProgress) {
+export async function exportReelWebm(paper, onProgress, options = {}) {
   if (typeof MediaRecorder === 'undefined') {
     throw new Error('Video export is not supported in this browser. Try Chrome or Edge.')
   }
@@ -11,7 +11,7 @@ export async function exportReelWebm(paper, onProgress) {
   const W = 1280
   const H = 720
   const FPS = 30
-  const SEC_PER_SLIDE = slides.length > 6 ? 2.1 : 2.6
+  const SEC_PER_SLIDE = slides.length > 6 ? 2.4 : 2.8
   const totalSec = slides.length * SEC_PER_SLIDE
 
   const canvas = document.createElement('canvas')
@@ -22,6 +22,8 @@ export async function exportReelWebm(paper, onProgress) {
   const canvasStream = canvas.captureStream(FPS)
   let audioCtx = null
   let playChime = null
+  let ttsBuffers = []
+  let voiceGain = null
   const tracks = [...canvasStream.getVideoTracks()]
 
   try {
@@ -30,8 +32,25 @@ export async function exportReelWebm(paper, onProgress) {
       audioCtx = new AudioCtx()
       const dest = audioCtx.createMediaStreamDestination()
       const master = audioCtx.createGain()
-      master.gain.value = 0.14
+      master.gain.value = options.ttsFetcher ? 0.06 : 0.14
       master.connect(dest)
+
+      voiceGain = audioCtx.createGain()
+      voiceGain.gain.value = 0.95
+      voiceGain.connect(dest)
+
+      if (typeof options.ttsFetcher === 'function') {
+        ttsBuffers = await Promise.all(
+          slides.map(async (s, idx) => {
+            try {
+              const ab = await options.ttsFetcher(s, idx)
+              return ab ? await audioCtx.decodeAudioData(ab.slice(0)) : null
+            } catch {
+              return null
+            }
+          }),
+        )
+      }
 
       // Gentle ambient chord pad so exported WebM has a clean audio track
       const padFreqs = [220, 277.18, 329.63]
@@ -312,6 +331,15 @@ export async function exportReelWebm(paper, onProgress) {
       if (curSlideIdx !== lastSlideIdx) {
         lastSlideIdx = curSlideIdx
         playChime?.(curSlideIdx)
+        const buf = ttsBuffers[curSlideIdx]
+        if (buf && audioCtx && voiceGain && audioCtx.state !== 'closed') {
+          try {
+            const src = audioCtx.createBufferSource()
+            src.buffer = buf
+            src.connect(voiceGain)
+            src.start(0, 0, Math.max(0.5, SEC_PER_SLIDE - 0.15))
+          } catch {}
+        }
       }
       drawFrame(Math.min(totalSec, elapsed))
       onProgress?.(Math.min(1, elapsed / totalSec))

@@ -962,6 +962,24 @@ def get_lecture(pid: str, user=Depends(current), db=Depends(database, scope="fun
     }
 
 
+_FEATURED_LECTURES_CACHE: dict[str, dict] | None = None
+
+
+def _featured_lecture(pid: str) -> dict | None:
+    global _FEATURED_LECTURES_CACHE
+    if _FEATURED_LECTURES_CACHE is None:
+        fpath = os.path.join(os.path.dirname(os.path.abspath(__file__)), "featured_lectures.json")
+        if os.path.exists(fpath):
+            try:
+                with open(fpath, "r", encoding="utf-8") as f:
+                    _FEATURED_LECTURES_CACHE = json.load(f)
+            except Exception:
+                _FEATURED_LECTURES_CACHE = {}
+        else:
+            _FEATURED_LECTURES_CACHE = {}
+    return _FEATURED_LECTURES_CACHE.get(pid)
+
+
 @app.post("/api/lectures/{pid}/generate")
 def start_lecture(pid: str, body: LectureRequest = LectureRequest(), user=Depends(current), db=Depends(database, scope="function")):
     import threading
@@ -978,6 +996,12 @@ def start_lecture(pid: str, body: LectureRequest = LectureRequest(), user=Depend
             return {"status": "ready", "progress": 100, "stage": "Ready", "lecture": lec}
     if existing and existing["status"] == "running" and not body.force:
         return {"status": "running", "progress": existing["progress"] or 10, "stage": existing["stage"] or "Working"}
+
+    if is_public and not body.force and not llm_enabled():
+        pre = _featured_lecture(pid)
+        if pre:
+            _set_lecture_state(pid, user["id"], "ready", 100, "Ready", "", pre)
+            return {"status": "ready", "progress": 100, "stage": "Ready", "lecture": pre}
 
     _set_lecture_state(pid, user["id"], "queued", 4, "Queued for analysis")
     t = threading.Thread(target=_run_lecture_job, args=(pid, user["id"], is_public), daemon=True, name=f"lecture-{pid}")
@@ -1009,6 +1033,10 @@ def _get_or_build_knowledge(pid: str, user: dict, db) -> dict:
 
     raw_pdf = None
     if is_public:
+        pre = _featured_lecture(pid)
+        if pre:
+            _set_lecture_state(pid, user["id"], "ready", 100, "Ready", "", pre)
+            return pre
         paper_dict = dict(PAPERS[pid])
         extra_notes = cached(paper_dict)
         if extra_notes:

@@ -220,11 +220,22 @@ export default function FigureExplorer({ paper, knowledge, initialFigureId, onJu
                     <span className="eyebrow">{activeComp.role}</span>
                     <h3>{activeComp.name}</h3>
                   </div>
-                  {fig.chapterId && onJumpChapter && (
-                    <button type="button" className="action" onClick={() => onJumpChapter(fig.chapterId)}>
-                      Jump to lecture chapter
-                    </button>
-                  )}
+                  <div className="row wrap">
+                    {onExploreCode && (
+                      <button
+                        type="button"
+                        className="action primary"
+                        onClick={() => onExploreCode({ kind: 'architecture', itemId: `comp-${curIdx + 1}` })}
+                      >
+                        View Component Code
+                      </button>
+                    )}
+                    {fig.chapterId && onJumpChapter && (
+                      <button type="button" className="action" onClick={() => onJumpChapter(fig.chapterId)}>
+                        Jump to lecture chapter
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="fe-comp-grid">
                   <div><strong>What is this?</strong><p>{activeComp.what}</p></div>
