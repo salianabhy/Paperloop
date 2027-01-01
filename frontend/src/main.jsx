@@ -41,6 +41,10 @@ import {
   PlayCircle,
   Sun,
   Moon,
+  Eye,
+  EyeOff,
+  LogIn,
+  UserPlus,
 } from 'lucide-react'
 import {
   papers,
@@ -433,27 +437,34 @@ function App() {
   }
   if (page === 'Landing') {
     return (
-      <Landing
-        papers={papers}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onOpenApp={(dest) => go(typeof dest === 'string' ? dest : 'Discover', papers[0])}
-        onSelectPaper={(paper) => go('Discover', paper)}
-        onImportArxiv={async (aid) => {
-          const paper = await request('import/arxiv', 'POST', { input: aid })
-          set((s) => ({ ...s, files: [paper, ...s.files] }))
-          go(paper.slides?.length ? 'Discover' : 'Research AI', paper)
-          notify('arXiv paper ready · Interactive explainer built')
-        }}
-        onUploadPdf={async (file) => {
-          const fd = new FormData()
-          fd.append('file', file)
-          const paper = await request('upload', 'POST', fd)
-          set((s) => ({ ...s, files: [paper, ...s.files] }))
-          go(paper.slides?.length ? 'Discover' : 'Research AI', paper)
-          notify('PDF analyzed · Interactive explainer ready')
-        }}
-      />
+      <Context.Provider value={context}>
+        <Landing
+          papers={papers}
+          theme={theme}
+          profile={profile}
+          onToggleTheme={toggleTheme}
+          onOpenAuth={(authMode) => show(authMode === 'login' ? 'signin' : 'signup')}
+          onOpenApp={(dest) => go(typeof dest === 'string' ? dest : 'Discover', papers[0])}
+          onSelectPaper={(paper) => go('Discover', paper)}
+          onImportArxiv={async (aid) => {
+            const paper = await request('import/arxiv', 'POST', { input: aid })
+            set((s) => ({ ...s, files: [paper, ...s.files] }))
+            go(paper.slides?.length ? 'Discover' : 'Research AI', paper)
+            notify('arXiv paper ready · Interactive explainer built')
+          }}
+          onUploadPdf={async (file) => {
+            const fd = new FormData()
+            fd.append('file', file)
+            const paper = await request('upload', 'POST', fd)
+            set((s) => ({ ...s, files: [paper, ...s.files] }))
+            go(paper.slides?.length ? 'Discover' : 'Research AI', paper)
+            notify('PDF analyzed · Interactive explainer ready')
+          }}
+        />
+        {(modal === 'account' || modal === 'signin' || modal === 'signup') && (
+          <Account initialMode={modal === 'signin' ? 'login' : 'register'} />
+        )}
+      </Context.Provider>
     )
   }
   const isHome = page === 'Discover'
@@ -499,11 +510,7 @@ function App() {
             <div>
               <b>{profile.name}</b>
               <small>
-                {standalone
-                  ? 'Local profile'
-                  : profile.email
-                    ? 'Manage account'
-                    : 'Sign in or register'}
+                {profile.email ? 'Manage account' : 'Sign in or register'}
               </small>
             </div>
             <ChevronsUpDown size={16} />
@@ -527,6 +534,18 @@ function App() {
             >
               {theme === 'dark' ? <Sun /> : <Moon />}
             </IconBtn>
+            {!profile.email && (
+              <>
+                <button className="action" onClick={() => show('signin')}>
+                  <LogIn size={15} />
+                  <span>Sign in</span>
+                </button>
+                <button className="action primary" onClick={() => show('signup')}>
+                  <UserPlus size={15} />
+                  <span>Sign up</span>
+                </button>
+              </>
+            )}
             <button
               aria-label="Upload paper"
               className="action upload"
@@ -625,7 +644,9 @@ function App() {
       )}
       {modal === 'post' && <PostEditor draft={currentPost} />}
       {modal === 'share' && <Share />}
-      {modal === 'account' && <Account />}
+      {(modal === 'account' || modal === 'signin' || modal === 'signup') && (
+        <Account initialMode={modal === 'signin' ? 'login' : 'register'} />
+      )}
       {modal === 'upload' && <UploadPaper initialArxiv={prefillArxiv} />}
       {modal === 'legal' && <LegalModal close={() => show('')} />}
       {modal === 'battle' && <Compare />}
@@ -1892,21 +1913,33 @@ function PostEditor({ draft }) {
     </Modal>
   )
 }
-function Account({ after = '' }) {
-  const { state, show, load } = useApp(),
-    [mode, choose] = useState('register'),
+function Account({ after = '', initialMode = 'register' }) {
+  const { state, show, load, notify } = useApp(),
+    [mode, choose] = useState(initialMode),
+    [showPw, setShowPw] = useState(false),
     [error, err] = useState(''),
     [waiting, wait] = useState(false)
   const signed = !!state.profile.email
+  useEffect(() => {
+    choose(initialMode)
+    err('')
+  }, [initialMode])
   async function submit(e) {
     e.preventDefault()
     wait(true)
     err('')
     try {
       const data = Object.fromEntries(new FormData(e.target))
-      if (standalone) await request('profile', 'POST', { name: data.name.trim() || 'Guest student' })
-      else if (signed) await request('logout', 'POST')
-      else await request('auth', 'POST', { ...data, mode })
+      if (signed) {
+        await request('logout', 'POST')
+        notify('Signed out')
+      } else {
+        if (mode === 'register' && data.confirmPassword !== undefined && data.password !== data.confirmPassword) {
+          throw Error('Passwords do not match.')
+        }
+        await request('auth', 'POST', { ...data, mode })
+        notify(mode === 'register' ? 'Account created · Welcome to Paperloop!' : 'Welcome back!')
+      }
       await load()
       show(after)
     } catch (e) {
@@ -1918,96 +1951,126 @@ function Account({ after = '' }) {
   return (
     <Modal
       title={
-        standalone
-          ? 'Local profile'
-          : signed
-            ? 'Your account'
-            : after
-              ? 'Sign in to post'
-              : 'Your library'
+        signed
+          ? 'Your account'
+          : after
+            ? 'Sign in to post'
+            : mode === 'register'
+              ? 'Create your Paperloop account'
+              : 'Sign in to Paperloop'
       }
       close={() => show('')}
     >
       <form onSubmit={submit}>
         {signed ? (
-          <>
-            <h3>{state.profile.name}</h3>
-            <p>{state.profile.email}</p>
-          </>
+          <div style={{ display: 'grid', gap: 6, padding: '8px 0' }}>
+            <h3 style={{ margin: 0 }}>{state.profile.name}</h3>
+            <p style={{ margin: 0 }}>{state.profile.email}</p>
+            {standalone && (
+              <small style={{ color: '#737373' }}>
+                Saved locally in this browser · Bookmarks &amp; projects synced to this profile.
+              </small>
+            )}
+          </div>
         ) : (
           <>
-            {!standalone && (
-              <div className="tabs">
-                <button
-                  type="button"
-                  className={mode === 'register' ? 'on' : ''}
-                  onClick={() => choose('register')}
-                >
-                  Create account
-                </button>
-                <button
-                  type="button"
-                  className={mode === 'login' ? 'on' : ''}
-                  onClick={() => choose('login')}
-                >
-                  Sign in
-                </button>
-              </div>
-            )}
+            <div className="tabs">
+              <button
+                type="button"
+                className={mode === 'register' ? 'on' : ''}
+                onClick={() => {
+                  choose('register')
+                  err('')
+                }}
+              >
+                Create account
+              </button>
+              <button
+                type="button"
+                className={mode === 'login' ? 'on' : ''}
+                onClick={() => {
+                  choose('login')
+                  err('')
+                }}
+              >
+                Sign in
+              </button>
+            </div>
             <p>
-              {standalone
-                ? 'Bookmarks, progress and demo posts stay in this browser. Open the server edition for accounts and shared discussions.'
-                : mode === 'register'
-                  ? 'Keep your current bookmarks and projects across sessions on this server.'
-                  : 'Signing in opens the saved library for that account. Register first if you want to keep guest changes.'}
+              {mode === 'register'
+                ? 'Save your bookmarks, Deep Lectures, Paper-to-Code progress, and uploaded papers.'
+                : 'Sign in to load your saved papers, bookmarks, and projects.'}
             </p>
             {mode === 'register' && (
               <label>
-                Display name
+                Full name
                 <input
                   required
                   className="field"
                   name="name"
                   maxLength={44}
-                  defaultValue={standalone ? state.profile.name : ''}
+                  placeholder="Ada Lovelace"
+                  autoComplete="name"
                 />
               </label>
             )}
-            {!standalone && (
-              <>
-                <label>
-                  Email
-                  <input className="field" type="email" name="email" required autoComplete="email" />
-                </label>
-                <label>
-                  Password
-                  <input
-                    className="field"
-                    type="password"
-                    name="password"
-                    required
-                    minLength={8}
-                    maxLength={128}
-                    placeholder="At least 8 characters"
-                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                  />
-                </label>
-              </>
+            <label>
+              Email
+              <input
+                className="field"
+                type="email"
+                name="email"
+                required
+                placeholder="you@university.edu"
+                autoComplete="email"
+              />
+            </label>
+            <label>
+              Password
+              <div className="field" style={{ display: 'flex', alignItems: 'center', paddingRight: 6 }}>
+                <input
+                  style={{ flex: 1, border: 0, background: 'transparent', outline: 'none', color: 'inherit' }}
+                  type={showPw ? 'text' : 'password'}
+                  name="password"
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  placeholder="At least 8 characters"
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                />
+                <button
+                  type="button"
+                  aria-label={showPw ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPw((v) => !v)}
+                  style={{ padding: 4, color: 'inherit', opacity: 0.7 }}
+                >
+                  {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </label>
+            {mode === 'register' && (
+              <label>
+                Confirm password
+                <input
+                  className="field"
+                  type={showPw ? 'text' : 'password'}
+                  name="confirmPassword"
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  placeholder="Re-enter password"
+                  autoComplete="new-password"
+                />
+              </label>
             )}
           </>
         )}
         {error && <p className="error">{error}</p>}
         <button className="action primary" disabled={waiting}>
-          {standalone
-            ? 'Save profile'
-            : signed
-              ? 'Sign out'
-              : mode === 'register'
-                ? 'Create account'
-                : 'Sign in'}
+          {signed ? 'Sign out' : mode === 'register' ? 'Create account' : 'Sign in'}
           <ArrowRight />
         </button>
-        {!standalone && signed && (
+        {signed && (
           <button
             type="button"
             className="action"
@@ -2017,6 +2080,7 @@ function Account({ after = '' }) {
               try {
                 await request('account', 'DELETE')
                 await load()
+                notify('Account deleted')
                 show('')
               } catch (ex) {
                 err(ex.message)

@@ -177,7 +177,9 @@ const IconMoon = () => (
 export default function Landing({
   papers,
   theme,
+  profile,
   onToggleTheme,
+  onOpenAuth,
   onOpenApp,
   onSelectPaper,
   onImportArxiv,
@@ -280,6 +282,34 @@ export default function Landing({
             {theme === 'dark' ? <IconSun /> : <IconMoon />}
           </button>
 
+          {profile?.email ? (
+            <button
+              type="button"
+              className="lp-btn-ghost button-sm"
+              onClick={() => onOpenAuth?.('login')}
+              title={profile.email}
+            >
+              {profile.name}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="lp-btn-ghost button-sm"
+                onClick={() => onOpenAuth?.('login')}
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                className="lp-btn-accent button-sm"
+                onClick={() => onOpenAuth?.('register')}
+              >
+                Sign up
+              </button>
+            </>
+          )}
+
           <button type="button" className="lp-btn-sm button-sm" onClick={() => onOpenApp('Discover')}>
             Open app
           </button>
@@ -318,10 +348,46 @@ export default function Landing({
                 {label}
               </a>
             ))}
+            {!profile?.email ? (
+              <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="lp-btn-ghost button-md"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onOpenAuth?.('login')
+                  }}
+                >
+                  Sign in
+                </button>
+                <button
+                  type="button"
+                  className="lp-btn-accent button-md"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onOpenAuth?.('register')
+                  }}
+                >
+                  Sign up
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="lp-btn-ghost button-md"
+                style={{ marginTop: 12 }}
+                onClick={() => {
+                  setMenuOpen(false)
+                  onOpenAuth?.('login')
+                }}
+              >
+                Account ({profile.name})
+              </button>
+            )}
             <button
               type="button"
               className="lp-btn-primary button-md"
-              style={{ animationDelay: '240ms', marginTop: 16 }}
+              style={{ animationDelay: '240ms', marginTop: 12 }}
               onClick={() => {
                 setMenuOpen(false)
                 onOpenApp('Discover')

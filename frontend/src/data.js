@@ -77,8 +77,96 @@ let demo = {
 try {
   if (standalone) demo = JSON.parse(localStorage.getItem('paperloop.v1')) || demo
 } catch {}
+async function hashLocalPassword(password, salt) {
+  const input = `${salt}:${password}`
+  if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('')
+  }
+  return btoa(input)
+}
+
+function readLocalAccounts() {
+  try {
+    return JSON.parse(localStorage.getItem('paperloop.accounts.v1') || '{}')
+  } catch {
+    return {}
+  }
+}
+
+function writeLocalAccounts(map) {
+  try {
+    localStorage.setItem('paperloop.accounts.v1', JSON.stringify(map))
+  } catch {}
+}
+
 export async function request(path, method = 'GET', body) {
   if (standalone) {
+    if (path === 'auth' && method === 'POST') {
+      const mode = body?.mode === 'login' ? 'login' : 'register'
+      const email = String(body?.email || '').trim().toLowerCase()
+      const password = String(body?.password || '')
+      const name = String(body?.name || '').trim()
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw Error('Enter a valid email address.')
+      if (password.length < 8) throw Error('Password must be at least 8 characters.')
+      const accounts = readLocalAccounts()
+      if (mode === 'register') {
+        if (!name) throw Error('Enter your display name.')
+        if (accounts[email]) throw Error('That email is registered. Try signing in.')
+        const salt = Math.random().toString(36).slice(2) + Date.now().toString(36)
+        const hash = await hashLocalPassword(password, salt)
+        accounts[email] = { name, email, salt, hash, data: structuredClone(demo.data) }
+        writeLocalAccounts(accounts)
+        demo.profile = { name, email }
+      } else {
+        const acct = accounts[email]
+        if (!acct) throw Error('Check your email and password.')
+        const hash = await hashLocalPassword(password, acct.salt)
+        if (hash !== acct.hash) throw Error('Check your email and password.')
+        demo.profile = { name: acct.name, email: acct.email }
+        demo.data = structuredClone(acct.data || { saved: [], groups: [], projects: {}, history: [] })
+      }
+      try {
+        localStorage.setItem('paperloop.v1', JSON.stringify(demo))
+      } catch {}
+      return { ok: true, profile: demo.profile }
+    }
+    if (path === 'logout' && method === 'POST') {
+      if (demo.profile?.email) {
+        const accounts = readLocalAccounts()
+        if (accounts[demo.profile.email]) {
+          accounts[demo.profile.email].data = structuredClone(demo.data)
+          writeLocalAccounts(accounts)
+        }
+      }
+      demo = {
+        ...demo,
+        profile: { name: 'Guest student' },
+        data: { saved: [], groups: [], projects: {}, history: [] },
+      }
+      try {
+        localStorage.setItem('paperloop.v1', JSON.stringify(demo))
+      } catch {}
+      return { ok: true }
+    }
+    if (path === 'account' && method === 'DELETE') {
+      if (demo.profile?.email) {
+        const accounts = readLocalAccounts()
+        delete accounts[demo.profile.email]
+        writeLocalAccounts(accounts)
+      }
+      demo = {
+        ...demo,
+        profile: { name: 'Guest student' },
+        data: { saved: [], groups: [], projects: {}, history: [] },
+      }
+      try {
+        localStorage.setItem('paperloop.v1', JSON.stringify(demo))
+      } catch {}
+      return { ok: true }
+    }
     if (path === 'upload') return (await import('./offline')).addPDF(body)
     if (path.startsWith('pdf/')) {
       const id = path.slice(4)
@@ -90,6 +178,13 @@ export async function request(path, method = 'GET', body) {
     if (path === 'state' && body) {
       const { version, ...data } = body
       demo = { ...demo, data, version: version + 1 }
+      if (demo.profile?.email) {
+        const accounts = readLocalAccounts()
+        if (accounts[demo.profile.email]) {
+          accounts[demo.profile.email].data = structuredClone(data)
+          writeLocalAccounts(accounts)
+        }
+      }
     }
     if (path === 'posts' && body)
       demo.posts.unshift({
