@@ -133,6 +133,20 @@ export async function request(path, method = 'GET', body) {
       } catch {}
       return { ok: true, profile: demo.profile }
     }
+    if (path === 'auth/reset' && method === 'POST') {
+      const email = String(body?.email || '').trim().toLowerCase()
+      const password = String(body?.password || '')
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw Error('Enter a valid email address.')
+      if (password.length < 8) throw Error('New password must be at least 8 characters.')
+      const accounts = readLocalAccounts()
+      const acct = accounts[email]
+      if (!acct) throw Error('No local account found for that email.')
+      const salt = Math.random().toString(36).slice(2) + Date.now().toString(36)
+      acct.salt = salt
+      acct.hash = await hashLocalPassword(password, salt)
+      writeLocalAccounts(accounts)
+      return { ok: true }
+    }
     if (path === 'logout' && method === 'POST') {
       if (demo.profile?.email) {
         const accounts = readLocalAccounts()

@@ -1088,7 +1088,7 @@ function Selector() {
   )
 }
 function Compare() {
-  const { p, show } = useApp(),
+  const { p, all, show } = useApp(),
     suggested = {
       attention: 'bert',
       bert: 'attention',
@@ -1100,12 +1100,12 @@ function Compare() {
       robot: 'vit',
     }
   const [a, setA] = useState(p),
-    [b, setB] = useState(papers.find((x) => x.id === suggested[p.id]) || papers[1])
+    [b, setB] = useState(all.find((x) => x.id === suggested[p.id]) || all[1] || all[0])
   return (
     <Modal title="Compare papers" close={() => show('')}>
       <p>
-        Read metrics alongside each paper’s task, training data and compute. Different protocols can
-        change the meaning of a score.
+        Compare tasks, datasets, evaluation metrics, compute, and limitations side-by-side across any
+        curated or uploaded paper.
       </p>
       <div className="compare">
         {[a, b].map((v, i) => (
@@ -1115,9 +1115,9 @@ function Compare() {
               aria-label={'Comparison paper ' + (i + 1)}
               className="field"
               value={v.id}
-              onChange={(e) => (i ? setB : setA)(papers.find((x) => x.id === e.target.value))}
+              onChange={(e) => (i ? setB : setA)(all.find((x) => x.id === e.target.value))}
             >
-              {papers.map((x) => (
+              {all.map((x) => (
                 <option key={x.id} value={x.id} disabled={x.id === (i ? a : b).id}>
                   {x.short}
                 </option>
@@ -1134,8 +1134,8 @@ function Compare() {
             </span>
             {[a, b].map((v) => (
               <div key={v.id}>
-                <p>{v.notes[k].text}</p>
-                <Source p={v} i={k} />
+                <p>{v.notes?.[k]?.text || v.summary || 'Inspect paper notes for details.'}</p>
+                {v.notes?.[k] && <Source p={v} i={k} />}
               </div>
             ))}
           </React.Fragment>

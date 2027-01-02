@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: paperloop-api
+    env: docker
+    plan: starter
+    healthCheckPath: /api/state
+    envVars:
+      - key: PAPERLOOP_DB
+        value: /data/paperloop.db
+      - key: PAPERLOOP_WORKSPACE
+        value: Paperloop Research
+    disk:
+      name: paperloop-data
+      mountPath: /data
+      sizeGB: 2

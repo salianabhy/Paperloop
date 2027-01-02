@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Blocks,
+  Layers,
 } from 'lucide-react'
 import { url, time, standalone, request } from '../data'
 import { buildClientLecture } from './clientLecture'
@@ -19,6 +20,7 @@ import LecturePlayer from './LecturePlayer'
 import FigureExplorer from './FigureExplorer'
 import MindMapView from './MindMapView'
 import CheatSheetView from './CheatSheetView'
+import FlashcardsView from './FlashcardsView'
 
 export default function PaperWorkspace({ paper, notify, onAskAI, onBuild }) {
   const [subTab, setSubTab] = useState('lecture') // overview | lecture | figures | mindmap | cheatsheet | pdf
@@ -176,6 +178,7 @@ export default function PaperWorkspace({ paper, notify, onAskAI, onBuild }) {
             ['figures', `Figure Explorer (${figCount})`, ImageIcon],
             ['mindmap', 'Mind Map', Network],
             ['cheatsheet', 'Cheat Sheet', FileCheck2],
+            ['flashcards', 'Flashcards', Layers],
             ['pdf', 'Original Paper', FileText],
           ].map(([id, label, Icon]) => (
             <button
@@ -353,6 +356,11 @@ export default function PaperWorkspace({ paper, notify, onAskAI, onBuild }) {
           notify={notify}
           onOpenCode={(ctx) => onBuild?.(paper, ctx)}
         />
+      )}
+
+      {/* Mode 6: Spaced-Repetition Flashcards */}
+      {subTab === 'flashcards' && (
+        <FlashcardsView paper={paper} knowledge={knowledge} />
       )}
 
       {/* Mode 6: Original Paper Viewer */}

@@ -240,6 +240,31 @@ def auth(
     return {"ok": True}
 
 
+class ChangePassword(BaseModel):
+    currentPassword: str = Field(min_length=8, max_length=128)
+    newPassword: str = Field(min_length=8, max_length=128)
+
+
+@app.post("/api/auth/change-password")
+def change_password(
+    body: ChangePassword,
+    user=Depends(current),
+    db=Depends(database, scope="function"),
+):
+    if not user["email"]:
+        raise HTTPException(401, "Sign in first.")
+    row = db.execute("SELECT password FROM users WHERE id=?", (user["id"],)).fetchone()
+    salt, expected = row["password"].split(".") if row and row["password"] else ("none", "")
+    if not secrets.compare_digest(password_hash(body.currentPassword, salt), expected):
+        raise HTTPException(401, "Current password is incorrect.")
+    new_salt = secrets.token_hex(16)
+    db.execute(
+        "UPDATE users SET password=? WHERE id=?",
+        (new_salt + "." + password_hash(body.newPassword, new_salt), user["id"]),
+    )
+    return {"ok": True}
+
+
 @app.post("/api/logout")
 def logout(
     request: Request, response: Response, db=Depends(database, scope="function")
