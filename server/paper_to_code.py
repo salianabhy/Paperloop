@@ -36,7 +36,11 @@ PRICE_PER_1K_OUT = 0.00060
 def _llm_config() -> tuple[str, str, str]:
     api_key = os.environ.get("PAPERLOOP_API_KEY", "").strip()
     model = os.environ.get("PAPERLOOP_MODEL", "gpt-4o-mini").strip()
-    base = os.environ.get("PAPERLOOP_API_BASE", "https://api.openai.com/v1").strip().rstrip("/")
+    base = (
+        os.environ.get("PAPERLOOP_API_BASE")
+        or os.environ.get("PAPERLOOP_API_URL")
+        or "https://api.openai.com/v1"
+    ).strip().rstrip("/")
     return api_key, model, base
 
 

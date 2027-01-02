@@ -30,6 +30,14 @@ from .catalog import cached
 from .lecture_engine import parse_paper_structure, build_deep_lecture
 
 ROOT = Path(__file__).resolve().parent
+_ENV_FILE = ROOT.parent / ".env"
+if _ENV_FILE.is_file():
+    for _line in _ENV_FILE.read_text(encoding="utf-8").splitlines():
+        _s = _line.strip()
+        if _s and not _s.startswith("#") and "=" in _s:
+            _k, _v = _s.split("=", 1)
+            os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+
 DB = Path(os.getenv("PAPERLOOP_DB", ROOT / "paperloop.db"))
 PAPERS = {
     p["id"]: p for p in json.loads((ROOT / "data/papers.json").read_text("utf-8"))
